@@ -978,11 +978,12 @@ function renderCards(entries,c,cls,counts){counts=counts||{};
     const flags=[];
     if(hasAlert)flags.push('<span class="tlc-flag">'+(hasMed?'Medication':'Allergy')+(hasMed&&!none(dog.allerg)?' · allergy':'')+'</span>');
     if(vaccExpired)flags.push('<span class="tlc-flag">Vaccination expired</span>');
+    if(typeof tlFailedTrials==='function'&&tlFailedTrials(dog.cid).length)flags.push('<span class="tlc-flag tlc-fail" title="'+esc(tlFailedTrialText(dog.cid))+'">⛔ Failed trial</span>');
     if(flags.length)body+='<div class="tlc-flags">'+flags.join('')+'</div>';
     if(live){
       const items=(typeof _FV_BOARD!=='undefined'?_FV_BOARD:[['walkAm','AM Walk'],['breakfast','Breakfast'],['walkPm','PM Walk'],['dinner','Dinner']]).filter(([k])=>hasMed||!/^med/i.test(k));
       const mark={yes:'✓',refused:'✗',na:'–'};
-      body+='<div class="tlc-care" role="group" aria-label="'+esc(dog.name)+' care today">'+items.map(([k,l])=>{const v=td[k]===true?'yes':(td[k]||'');return '<button class="tlc-chip tlc-'+(v||'none')+'" onclick="event.stopPropagation();openFeedingViewForCid(\''+esc(dog.cid)+'\',\'board\')" title="'+esc(l)+': '+({yes:'done',refused:'refused',na:'not needed',todo:'to do'}[v]||'not logged')+'">'+(mark[v]?'<b>'+mark[v]+'</b> ':'')+esc(l)+'</button>';}).join('')+'</div>';
+      body+='<div class="tlc-care" role="group" aria-label="'+esc(dog.name)+' care today">'+items.map(([k,l])=>{const v=td[k]===true?'yes':(td[k]||(_pmOff(dog.cid,k)?'na':''));return '<button class="tlc-chip tlc-'+(v||'none')+'" onclick="event.stopPropagation();openFeedingViewForCid(\''+esc(dog.cid)+'\',\'board\')" title="'+esc(l)+': '+({yes:'done',refused:'refused',na:'not needed',todo:'to do'}[v]||'not logged')+'">'+(mark[v]?'<b>'+mark[v]+'</b> ':'')+esc(l)+'</button>';}).join('')+'</div>';
     } else if(td.breakfast==='yes'||td.breakfast===true||td.walkAm==='yes'||td.walkAm===true){
       body+='<div class="tlc-flags">'+(td.breakfast==='yes'||td.breakfast===true?'<span class="tlc-ok">Fed</span>':'')+(td.walkAm==='yes'||td.walkAm===true?'<span class="tlc-ok">Walked</span>':'')+'</div>';
     }
@@ -1163,7 +1164,7 @@ function buildTodayLog(){
   // Default all unset tiles to 'To-do' when there is an active booking
   const _TILE_KEYS=['breakfast','medAm','dinner','medPm','snack','walkAm','garden','walkPm','game','beforeSleep','bowl','room','garment'];
   const _anySet=_TILE_KEYS.some(k=>sv[k]);
-  if(!_anySet){const noMed=v=>{const s=(v||'').toLowerCase().trim();return !s||s==='no'||s==='none'||s==='n/a'||s==='na'||s==='-';};const _noMeds=noMed(curDog.med)&&noMed(curDog.medSchedule);_TILE_KEYS.forEach(k=>{sv[k]=(_noMeds&&(k==='medAm'||k==='medPm'))?'na':'todo';});localStorage.setItem('log_'+curDog.cid+'_'+todayStr(),JSON.stringify(sv));}// (14) current-date only: med tiles default to N/A when the dog needs no medication
+  if(!_anySet){const noMed=v=>{const s=(v||'').toLowerCase().trim();return !s||s==='no'||s==='none'||s==='n/a'||s==='na'||s==='-';};const _noMeds=noMed(curDog.med)&&noMed(curDog.medSchedule);_TILE_KEYS.forEach(k=>{sv[k]=((_noMeds&&(k==='medAm'||k==='medPm'))||_pmOff(curDog.cid,k))?'na':'todo';});localStorage.setItem('log_'+curDog.cid+'_'+todayStr(),JSON.stringify(sv));}// (14) current-date only: med tiles default to N/A when the dog needs no medication
   document.getElementById('logNotes').value=sv.notes||'';document.getElementById('logPrivate').checked=!!sv.priv;
   function tile(k,ico,lbl){const s=sv[k]||'';const sc=s?'done-'+s:'';const si=s==='yes'?' ✓':s==='refused'?' ✗':s==='todo'?' ○':s==='na'?' —':'';return'<div class="tile'+(sc?' '+sc:'')+'" id="tl_'+k+'" data-lbl="'+lbl+'" onclick="togTile(\''+k+'\')"><span class="t-ico">'+ico+'</span><span class="t-lbl">'+lbl+si+'</span></div>';}
   function inc(k,lbl,body){return '<div class="inc-tog" onclick="togInc(\''+k+'\')"><span>'+lbl+'</span><span style="font-size:10px;color:var(--gr3);">'+(sv['inc_'+k]?'&#9652;':'&#9660;')+'</span></div><div class="inc-fld'+(sv['inc_'+k]?' open':'')+'" id="inc_'+k+'">'+body+'</div>';}
@@ -1219,6 +1220,12 @@ let _fvEdit=null;// null | 'food' | 'med' — which measurement is being inline-
 let _fvFrom=null;// null (opened from board card / profile) | 'all' (opened from the all-dogs Feeding board) — controls where Back goes
 const _FV_TILES=[['breakfast','Breakfast'],['medAm','Med AM'],['dinner','Dinner'],['medPm','Med PM']];// Snack removed per user
 // Feeding board items incl. walks, ordered by daily routine (walk before meal). Bulk buttons + per-dog chips use this.
+// Customer request (Katie & Osbert, 29 Nov 2026): a dog collected before 12:00 is not given a PM walk, dinner or
+// PM medication that day, so those default to N/A ("—", grey) instead of waiting to be ticked. Tapping still changes them.
+const _PM_KEYS=['walkPm','dinner','medPm'];
+function _leavesBeforeNoon(cid,ds){ds=ds||todayStr();
+  return bookings.some(b=>b&&b.customerId===cid&&(b.ed||b.sd)===ds&&!/cancel/i.test(b.status||'')&&(()=>{const t=String((typeof _fmtT==='function'?_fmtT(b.et):b.et)||'').trim();return /^\d{1,2}:\d{2}$/.test(t)&&t.padStart(5,'0')<'12:00';})());}
+function _pmOff(cid,k,ds){return _PM_KEYS.includes(k)&&!!cid&&_leavesBeforeNoon(cid,ds);}
 const _FV_BOARD=[['walkAm','AM Walk'],['breakfast','Breakfast'],['medAm','Med AM'],['walkPm','PM Walk'],['dinner','Dinner'],['medPm','Med PM']];
 function _fvVal(v){const s=(v||'').toString().trim();return(!s||['no','none','n/a','na','-'].includes(s.toLowerCase()))?'':v;}
 // Daily-log-aligned state styling → [bg, border, textColour, suffix]. Same look + ✓/○/✗/— vocabulary as the LOGS tab tiles (.tile.done-*).
@@ -1277,7 +1284,7 @@ function renderFeedAll(){
     const noMeds=!medS&&!_fvVal(d.med);// no medication on record → Med AM/PM default to N/A
     const sv=JSON.parse(localStorage.getItem('log_'+d.cid+'_'+today)||'{}');const photo=resolvePhotoUrl(d);
     // Tappable status chips (tap = cycle blank→✓→✗→N/A) in the daily-log colour format.
-    const statusRow=_FV_BOARD.map(([k,lbl])=>{const raw=sv[k]||(((k==='medAm'||k==='medPm')&&noMeds)?'na':'');const st=_fvState(raw);return'<span onclick="fvBoardTog(\''+d.cid+'\',\''+k+'\')" title="Tap to change" style="cursor:pointer;font-size:.72em;font-weight:800;padding:.15em .5em;border-radius:99px;background:'+st[0]+';border:1px solid '+st[1]+';color:'+st[2]+';white-space:nowrap;">'+lbl+' '+(st[3]||'·')+'</span>';}).join('');
+    const statusRow=_FV_BOARD.map(([k,lbl])=>{const raw=sv[k]||((((k==='medAm'||k==='medPm')&&noMeds)||_pmOff(d.cid,k))?'na':'');const st=_fvState(raw);return'<span onclick="fvBoardTog(\''+d.cid+'\',\''+k+'\')" title="Tap to change" style="cursor:pointer;font-size:.72em;font-weight:800;padding:.15em .5em;border-radius:99px;background:'+st[0]+';border:1px solid '+st[1]+';color:'+st[2]+';white-space:nowrap;">'+lbl+' '+(st[3]||'·')+'</span>';}).join('');
     const av=photo?'<img src="'+photo+'" style="width:1.9em;height:1.9em;border-radius:50%;object-fit:cover;flex-shrink:0;background:var(--gr4);" onerror="this.style.display=\'none\'">':'<span style="width:1.9em;height:1.9em;border-radius:50%;background:var(--orl);display:flex;align-items:center;justify-content:center;flex-shrink:0;">🐶</span>';
     html+='<div style="background:var(--wh);border:1px solid var(--gr4);border-radius:12px;padding:.5em .55em;display:flex;flex-direction:column;gap:.3em;min-width:0;overflow:hidden;">'+
       '<div style="display:flex;align-items:center;gap:.4em;min-width:0;">'+av+
@@ -1342,7 +1349,7 @@ async function fvBulkMark(key){
   const targets=meal?dogs.filter(d=>_feedTogOk(d.cid)):dogs;
   const skipped=meal?(dogs.length-targets.length):0;
   if(!targets.length){if(typeof toast==='function')toast('No on-site dog has feed-together consent — feed & log each separately','warn');return;}
-  targets.forEach(d=>{const lk='log_'+d.cid+'_'+today;const sv=JSON.parse(localStorage.getItem(lk)||'{}');const noMeds=!_fvVal(d.medSchedule)&&!_fvVal(d.med);sv[key]=((key==='medAm'||key==='medPm')&&noMeds)?'na':'yes';localStorage.setItem(lk,JSON.stringify(sv));});
+  targets.forEach(d=>{const lk='log_'+d.cid+'_'+today;const sv=JSON.parse(localStorage.getItem(lk)||'{}');const noMeds=!_fvVal(d.medSchedule)&&!_fvVal(d.med);sv[key]=(((key==='medAm'||key==='medPm')&&noMeds)||_pmOff(d.cid,key))?'na':'yes';localStorage.setItem(lk,JSON.stringify(sv));});
   renderFeedAll();if(typeof toast==='function')toast('Saving all…','ok');
   try{const raw=await readSheet(TABS.DAILY,'A1:R').catch(()=>[]);for(const d of targets){await saveDailyLogFor(d.cid,d.name,raw);}if(typeof toast==='function')toast('✓ Updated '+targets.length+' dog'+(targets.length!==1?'s':'')+(skipped?' · '+skipped+' fed separately (no consent)':''),'ok');try{updatePendingBadge();renderBoard();}catch(e){}}catch(e){if(typeof toast==='function')toast('⚠️ Bulk save failed: '+(e.message||e),'err');}
 }
@@ -1359,7 +1366,7 @@ function renderFeedingView(){
   };
   // Tiles match the LOGS-tab daily-log format: light tint + coloured border/text + ✓ done / ○ to-do / ✗ refused / — N-A.
   const _noMeds=!medSched&&!med;// no medication → Med AM/PM show N/A by default
-  const tileBtn=([k,lbl])=>{const raw=sv[k]||(((k==='medAm'||k==='medPm')&&_noMeds)?'na':'');const st=_fvState(raw);return'<button onclick="fvTogTile(\''+k+'\')" style="text-align:left;background:'+st[0]+';color:'+st[2]+';border:1.5px solid '+st[1]+';border-radius:10px;padding:.45em .6em;cursor:pointer;font-family:var(--fb);font-size:inherit;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:.4em;min-height:2.5em;"><span>'+lbl+'</span><span style="flex-shrink:0;">'+(st[3]||'·')+'</span></button>';};
+  const tileBtn=([k,lbl])=>{const raw=sv[k]||((((k==='medAm'||k==='medPm')&&_noMeds)||_pmOff((curDog||{}).cid,k))?'na':'');const st=_fvState(raw);return'<button onclick="fvTogTile(\''+k+'\')" style="text-align:left;background:'+st[0]+';color:'+st[2]+';border:1.5px solid '+st[1]+';border-radius:10px;padding:.45em .6em;cursor:pointer;font-family:var(--fb);font-size:inherit;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:.4em;min-height:2.5em;"><span>'+lbl+'</span><span style="flex-shrink:0;">'+(st[3]||'·')+'</span></button>';};
   const card=(label,body,bar,grow)=>'<div style="background:var(--wh);border:1px solid var(--gr4);border-left:5px solid '+bar+';border-radius:12px;padding:.5em .65em;'+(grow?'flex:1;display:flex;flex-direction:column;min-height:0;':'')+'"><div style="font-weight:800;color:'+bar+';margin-bottom:.3em;">'+label+'</div>'+body+'</div>';
   let html='<div style="max-width:640px;margin:0 auto;box-sizing:border-box;display:flex;flex-direction:column;gap:.4em;padding:.5em .7em .7em;font-size:clamp(16px,4.6vmin,26px);">';
   html+='<div style="display:flex;align-items:center;gap:.4em;flex-shrink:0;"><div style="flex:1;min-width:0;font-weight:800;color:var(--bk);line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+esc(d.name)+'</div><button onclick="fvBack()" title="Back" style="flex-shrink:0;background:var(--gr5);border:1px solid var(--gr4);border-radius:9px;padding:.3em .6em;font-size:inherit;font-weight:800;cursor:pointer;font-family:var(--fb);">← Back</button></div>';

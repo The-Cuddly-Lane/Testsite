@@ -225,3 +225,13 @@ body.tl-quiet .tlc,body.tl-quiet .tlc-bar i,body.tl-quiet .screen.active{animati
 #setupBar input[type=checkbox]{width:20px;height:20px;accent-color:var(--or);}
 /* booking checklist: Next cue and Copy buttons */
 #bkModal [style*="font-size:9px"]{font-size:12px!important;}
+
+/* ============================ Failed trial warning (failed-trial.js) ============================ */
+.tl-fail-banner{background:var(--rdl,#FDE4E1);color:var(--rd);border-radius:16px;padding:12px 14px;margin:10px 0;font-size:14px;}
+html[data-theme=dark] .tl-fail-banner{background:rgba(239,68,68,.16);color:#FCA5A5;}
+.tl-fail-h{font-weight:800;font-size:15px;margin-bottom:4px;}
+.tl-fail-row{padding:6px 0;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent);}
+.tl-fail-row:first-of-type{border-top:0;}
+.tl-fail-why{font-size:13px;opacity:.9;margin-top:2px;}
+.tl-fail-tag{display:inline-block;font-size:12px;font-weight:700;color:var(--rd);background:var(--rdl,#FDE4E1);border-radius:8px;padding:2px 8px;white-space:nowrap;}
+.tlc-flag.tlc-fail{background:var(--rd)!important;color:#fff!important;}

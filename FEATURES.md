@@ -105,3 +105,12 @@ Testsite additions on top:
 - **Missing v86 columns are added:** after each Sync, any v86 column the sheet lacks is appended at the right. On Dogs these are `Email`, `EmergencyAddress`, `EmergencyEmail`, `WatchList` and `WatchNote`. On Bookings they are the six new `WF_*` columns and `WF_Selfie`. Without them, those values would be dropped.
 - **Consent in the Sync batch:** Consent is now read in the same single batch request as the other tabs.
 - **Separate saved settings:** `storage-ns.js` keeps the test site's saved settings apart from the live app's. All three apps live on `the-cuddly-lane.github.io`, so before this they shared one browser storage: choosing the test sheet in Testsite also switched the live app on that phone. Testsite now uses `tst:` keys and `v86/` uses `v86:` keys. Existing values are copied once, so nothing needs typing again. The live app keeps its own keys and is not touched.
+
+## Customer requests, 29 Nov 2026
+
+- **Collected before 12:00 → no PM care.** When a dog's booking ends today with a pick-up time before noon, PM Walk, Dinner and Med PM default to "—" (N/A, grey). This applies on the Feeding board, in the dog's feeding view, on the Today card chips and in the daily log form. "Mark all done" also gives that dog N/A for those items. Tapping a chip can still change it.
+- **Failed trial is flagged on a new request** (`failed-trial.js`). A dog counts as having failed a trial when any Compatibility record involving it is Fight, Not suitable or Not good. A red warning names the result, the other dog, the date and the reason (Observations). It appears:
+  - in the booking form when that dog is picked;
+  - in Check dates when the dog is picked or the dates are checked;
+  - at the top of the dog's profile.
+  The Bookings list and the Today cards also show a "⛔ Failed trial" tag. If no reason was logged, the warning says so.
