@@ -77,20 +77,30 @@ const MOS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const DOG_EMOJIS=['\u{1F436}','\u{1F415}','\u{1F9AE}','\u{1F43A}','\u{1F429}','\u{1F43E}','\u{1F98A}','\u{1F431}','\u{1F490}','\u2B50','\u{1F338}','\u{1F3C6}','\u{1F48E}','\u{1F9E1}','\u{1F525}','\u2728','\u{1F308}','\u{1F33B}','\u{1FAB4}','\u{1F344}','\u{1F31F}','\u{1F4A5}','\u{1F63A}','\u{1F9B4}'];
 
 // STATE
-let curDog=null,allDogs=[],bookings=[],costs=[],msgTpls=[],activities=[],actLogs=[],trialLogs=[],histCache={},_svcLines=[],_logSelectedActs=[],_actMainCat='',_tplCat='',dailyLogSet=new Set(),dailyLogRows=[],dogsHdrRow=[],bkHdrRow=[],dailyHdrRow=[],trialHdrRow=[],actlogHdrRow=[],costsHdrRow=[],healthHdrRow=[],fightHdrRow=[],transportHdrRow=[],actsHdrRow=[];
+let curDog=null,allDogs=[],bookings=[],costs=[],msgTpls=[],activities=[],actLogs=[],trialLogs=[],histCache={},_svcLines=[],_logSelectedActs=[],_actMainCat='',_tplCat='',dailyLogSet=new Set(),dailyLogRows=[],dogsHdrRow=[],bkHdrRow=[],dailyHdrRow=[],trialHdrRow=[],actlogHdrRow=[],costsHdrRow=[],healthHdrRow=[],fightHdrRow=[],transportHdrRow=[],actsHdrRow=[],consentMap={};
+// (#78/#84) per-dog consent (latest row), loaded at boot. photo = social-media-photo consent; feedTog = fed-together-with-other-dogs consent.
+function _photoOk(cid){const c=consentMap[cid];return !!(c&&/^yes$/i.test(c.photo||''));}
+function _feedTogOk(cid){const c=consentMap[cid];return !!(c&&/^yes$/i.test(c.feedTog||''));}
+function _photoMark(cid){const c=consentMap[cid];if(!c)return'';return _photoOk(cid)?'<span title="OK to post photos (social media consent)" style="color:var(--gn);font-weight:700;">📷</span>':'<span title="No photo/marketing consent — do NOT post" style="color:var(--rd);font-weight:700;">🚫</span>';}
 // 3 lifecycle groups (g): before arrival / during service / after service.
 const WF_STEPS=[
   {k:'whatsapp',l:'WhatsApp group created / name updated',g:'before'},
+  {k:'quoteSent',l:'Quote sent',g:'before'},
+  {k:'meetGreet',l:'Meet & greet done',g:'before'},
+  {k:'overlapAppr',l:'Overlap approval (if shared dates)',g:'before'},
+  {k:'trialReady',l:'Trial night arranged (new dog, 3+ nights)',g:'before'},
+  {k:'prepaid',l:'Prepayment received',g:'before'},
   {k:'docsReq',l:'Send docs & consent request',g:'before'},
   {k:'docsReceived',l:'Docs received',g:'before'},
   {k:'consentSigned',l:'Consent signed',g:'before'},
-  {k:'dbUpdated',l:'Update database (dog profile)',g:'before'},
   {k:'packingList',l:'Send packing list',g:'before'},
+  {k:'dbUpdated',l:'Update database (dog profile)',g:'before'},
   {k:'finalpay',l:'Final payment reminder sent',g:'before'},
   {k:'dropoff',l:'Drop-off reminder sent',g:'before'},
   {k:'pickup',l:'Pick-up reminder sent',g:'during'},
   {k:'dailyLogs',l:'Daily logs completed',g:'during'},
   {k:'compat',l:'Compatibility / overlap logged',g:'during'},
+  {k:'photosPosted',l:'📱 Post photos (consented dogs only)',g:'after'},
   {k:'reviewReq',l:'Review request sent',g:'after'},
   {k:'review',l:'Review logged (or marked N/A)',g:'after'},
   {k:'staffNotes',l:'Update staff notes',g:'after'}
@@ -157,7 +167,7 @@ function loadConfig(){
   updateKeyPreview();
 }
 function updateKeyPreview(){const k=localStorage.getItem('tcl_key');const prev=document.getElementById('keyPreview');if(!prev)return;if(k){prev.style.display='block';prev.textContent='Key saved: '+maskKey(k);}else prev.style.display='none';}
-function toggleSetup(){document.getElementById('setupBar').classList.toggle('open');}
+function toggleSetup(){const b=document.getElementById('setupBar');b.classList.toggle('open');if(b.classList.contains('open')&&typeof loadLoyaltyUI==='function')loadLoyaltyUI();}
 // (31) per-device text zoom. Default bigger on laptop/desktop; A−/A/A+/A++ in Settings.
 function getZoom(){const z=localStorage.getItem('tcl_zoom');if(z)return parseFloat(z)||1;return (window.matchMedia&&window.matchMedia('(min-width:768px)').matches)?1.25:1;}
 function applyZoom(z){if(z==null)z=getZoom();try{document.documentElement.style.zoom=z;}catch(e){document.documentElement.style.fontSize=(z*100)+'%';}}
@@ -253,6 +263,30 @@ function goBack(){_stk.pop();showScreen(_stk[_stk.length-1]||'sc-board',false);}
 
 // ==================== BOARD ====================
 // ==================== PENDING ACTIONS ====================
+// (#67) Trial night: a NEW dog boarding 3+ nights needs a trial overnight BEFORE the main stay.
+// Self-clears once any prior Boarding booking exists before this stay (the created 1-night trial counts), or step ticked.
+function needsTrialNight(bk){
+  if(!bk||bk.svc!=='Boarding')return false;
+  if(['Cancelled','Canceled','Completed'].includes(bk.status))return false;
+  if(!bk.sd||stayNightsHrs(bk.sd,bk.st,bk.ed,bk.et).nights<3)return false;
+  const hasPrior=bookings.some(b=>b!==bk&&b.customerId===bk.customerId&&b.svc==='Boarding'&&!['Cancelled','Canceled'].includes(b.status)&&b.sd&&b.sd<bk.sd);
+  return !hasPrior;// no earlier boarding (incl. a created trial) → still needs one
+}
+async function createTrialNight(eid){
+  const bk=bkByRef(eid,parseInt(document.getElementById('bm_ridx')?.value)||null);if(!bk)return;
+  const addDays=(ds,n)=>{const d=new Date(ds+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+  const tsd=addDays(bk.sd,-1),ted=bk.sd;
+  if(!confirm('Create a trial-night Boarding booking for '+bk.dog+'?\n'+fmtDateFull(tsd)+' 17:00 → '+fmtDateFull(ted)+' 09:00 (1 night).\nYou can adjust the dates and price after — quote & take payment like any booking.'))return;
+  const id=nextBkId(tsd);const month=new Date(tsd+'T12:00:00').toLocaleString('en-GB',{month:'short',year:'numeric'});
+  const trial={customerId:bk.customerId,dog:bk.dog,id,svc:'Boarding',sd:tsd,st:'17:00',ed:ted,et:'09:00',dropLoc:'',pickLoc:'',rev:0,tips:0,prepay:0,finalPay:0,unit:0,discNotes:'🌙 Trial night (before '+bk.id+')',roverPct:0,roverAmt:0,ch:'TCL',pay:'',status:'Booked',priv:false,month,rating:'',feedback:'',rem:['','','','',''],wf:{}};
+  try{
+    const vals=rowFromMap(bkHdrRow,bkFieldMap(trial),TABS.BK.h);
+    await appendRow(TABS.BK,vals);
+    bookings.push(mapBk(vals,bookings.length,mkHdr(bkHdrRow)));
+    toast('🌙 Trial night created for '+bk.dog+' — quote & confirm it like any booking','ok');
+    renderWfChecklist();renderBoard();updatePendingBadge();
+  }catch(e){alert('Could not create trial night: '+e.message);}
+}
 function bkWfPendingItems(bk){
   const today=todayStr();
   const addDays=(ds,n)=>{const d=new Date(ds+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
@@ -268,6 +302,8 @@ function bkWfPendingItems(bk){
     if(!wfStepValue(bk,'staffNotes'))items.push({key:'staffNotes',label:'Update staff notes'});
     return items;
   }
+  // (#67) Trial night: show as soon as we know it's a new dog boarding 3+ nights (even at Quoted). Clears once a trial exists.
+  if(needsTrialNight(bk)&&!wfStepValue(bk,'trialReady')){const n=stayNightsHrs(bk.sd,bk.st,bk.ed,bk.et).nights;items.push({key:'trialReady',urgent:true,label:'🌙 Trial night required before '+fmtDateFull(bk.sd)+' (new dog, '+n+' nights)'});}
   // Setup steps appear as soon as the booking is committed (any status except Quoted/Cancelled).
   const committed=!['Quoted','Cancelled','Canceled'].includes(bk.status);
   if(committed){
@@ -282,12 +318,17 @@ function bkWfPendingItems(bk){
   if(bk.sd&&today>=addDays(bk.sd,-7)){// packing list: 1 week before service
     if(!wfStepValue(bk,'packingList'))items.push({key:'packingList',label:'Send packing list'});
   }
-  if(bk.sd&&today>=addDays(bk.sd,-2)){// final payment + drop-off: 48h before
-    if(!wfStepValue(bk,'finalpay'))items.push({key:'finalpay',label:'Send final payment reminder'});
+  if(bk.sd&&today>=addDays(bk.sd,-2)){// final payment + drop-off: due 2 days (48h) before drop-off
+    // (#74) final payment: only chase if a balance is actually outstanding; show the due date and flag OVERDUE once past it.
+    const bal=Math.round(((bk.rev||0)-(bk.prepay||0))*100)/100;
+    if(bal>0&&!wfStepValue(bk,'finalpay')){
+      const due=addDays(bk.sd,-2);const overdue=today>due;
+      items.push({key:'finalpay',urgent:overdue,label:(overdue?'⚠️ Final payment OVERDUE — was due '+fmtDateFull(due)+' ('+fmtGBP(bal)+')':'Send final payment reminder — due '+fmtDateFull(due)+' ('+fmtGBP(bal)+')')});
+    }
     if(!wfStepValue(bk,'dropoff'))items.push({key:'dropoff',label:'Send drop-off reminder'});
   }
-  if(ed&&today>=addDays(ed,-1)){
-    if(!wfStepValue(bk,'pickup'))items.push({key:'pickup',label:'Send pick-up reminder'});
+  if(ed&&today>=addDays(ed,-2)){// (#79) pick-up reminder: 1-2 days before pick-up
+    if(!wfStepValue(bk,'pickup'))items.push({key:'pickup',label:'Send pick-up reminder — pick-up '+fmtDateFull(ed)+(bk.et?' '+bk.et:'')});
   }
   return items;
 }
@@ -326,11 +367,18 @@ function computePendingActions(){
   allDogs.forEach(d=>{
     const legacy=(d.emergency||'').trim().toLowerCase();
     const legacyOk=legacy&&!['tbc','na','n/a','-','yes','no'].includes(legacy);
-    if((d.emergPhone||'').trim()||(d.emergName||'').trim()||legacyOk)return;// some contact on record
+    const hasEmergContact=(d.emergPhone||'').trim()||(d.emergName||'').trim()||legacyOk;
+    // (#66) required contact details: emergency contact + owner email + emergency address + emergency email
+    const miss=[];
+    if(!hasEmergContact)miss.push('emergency contact');
+    if(!(d.email||'').trim())miss.push('owner email');
+    if(!(d.emergAddr||'').trim())miss.push('emergency address');
+    if(!(d.emergEmail||'').trim())miss.push('emergency email');
+    if(!miss.length)return;// all required contact details on record
     const qbks=bookings.filter(b=>!b.priv&&bkMatchesDog(b,d)&&PAID_UP.includes(b.status)&&b.sd&&(b.sd>=today||(b.sd<=today&&(b.ed||b.sd)>=today)));
     if(!qbks.length)return;
     qbks.sort((a,c)=>(a.sd||'').localeCompare(c.sd||''));
-    emergReminders.push({dog:d,bk:qbks[0]});
+    emergReminders.push({dog:d,bk:qbks[0],missing:miss});
   });
   // (37) selfie reminder — while a dog is boarding with us (in-service).
   const selfieReminders=[];
@@ -409,7 +457,7 @@ function renderPendingPanel(){
   const _dogBucket=d=>{if(d.up.some(x=>x.bk.sd<=today))return 0;if(d.up.length)return 1;return 2;};
   dogList.sort((a,c)=>{const ba=_dogBucket(a),bc=_dogBucket(c);if(ba!==bc)return ba-bc;return((a.up[0]?a.up[0].bk.sd:'9999')).localeCompare(c.up[0]?c.up[0].bk.sd:'9999');});
   const dates=x=>fmtDate(x.bk.sd)+(x.bk.ed&&x.bk.ed!==x.bk.sd?' → '+fmtDate(x.bk.ed):'');
-  const taskRow=(bk,t)=>t.key?'<div onclick="event.stopPropagation();quickToggleWf(\''+bk.id+'\','+bk.ri+',\''+t.key+'\')" style="display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;cursor:pointer;font-size:10px;color:var(--gr);border-top:1px solid var(--gr5);"><span style="width:17px;height:17px;border-radius:5px;border:1.5px solid var(--gr3);flex-shrink:0;background:var(--wh);"></span><span style="flex:1;">'+t.label+'</span></div>':'<div style="padding:6px 10px 6px 14px;font-size:10px;color:var(--gr2);border-top:1px solid var(--gr5);">• '+t.label+'</div>';
+  const taskRow=(bk,t)=>t.key?'<div onclick="event.stopPropagation();quickToggleWf(\''+bk.id+'\','+bk.ri+',\''+t.key+'\')" style="display:flex;align-items:center;gap:8px;padding:6px 10px 6px 14px;cursor:pointer;font-size:10px;color:var(--gr);border-top:1px solid var(--gr5);"><span style="width:17px;height:17px;border-radius:5px;border:1.5px solid var(--gr3);flex-shrink:0;background:var(--wh);"></span><span style="flex:1;'+(t.urgent?'color:var(--rd);font-weight:700;':'')+'">'+t.label+'</span></div>':'<div style="padding:6px 10px 6px 14px;font-size:10px;color:'+(t.urgent?'var(--rd);font-weight:700;':'var(--gr2);')+'border-top:1px solid var(--gr5);">• '+t.label+'</div>';
   // Per-booking status emoji: 🆕 upcoming (New) · 🔴 in service (Live) · ✅ ended (Completed).
   const bkStatusEmoji=bk=>{const ed=(bk.ed||bk.sd);return ed<today?'✅':(bk.sd>today?'🆕':'🔴');};
   const bkRow=x=>'<div style="border-top:1px solid var(--gr4);"><div onclick="openBkModal(\''+x.bk.id+'\',false,'+x.bk.ri+',2)" style="cursor:pointer;padding:6px 10px 4px;"><span style="font-size:10px;font-weight:700;color:var(--bk);">'+bkStatusEmoji(x.bk)+' '+x.bk.svc+' · '+dates(x)+' <span style="font-size:11px;">✏️</span></span></div>'+x.tasks.map(t=>taskRow(x.bk,t)).join('')+'</div>';
@@ -425,7 +473,7 @@ function renderPendingPanel(){
       '<div style="min-width:0;overflow:hidden;"><span style="font-size:12px;font-weight:800;color:var(--bl);">'+d.name+'</span>'+(meta?' <span style="font-size:9px;color:var(--gr3);font-weight:400;white-space:nowrap;">'+meta+'</span>':'')+'</div></div>';
     // High-priority vaccination reminder (expired/missing + an upcoming/in-service paid booking).
     if(d.vacc){const vb=d.vacc;const tgt=vb.bk?(vb.bk.svc+' '+fmtDate(vb.bk.sd)):'the next visit';html+='<div onclick="openDogByCid(\''+d.cid+'\')" style="cursor:pointer;padding:8px 10px;border-top:2px solid var(--rd);background:var(--rdl);"><div style="font-size:10px;font-weight:800;color:var(--rd);">💉 Vaccination '+(vb.missing?'record missing':'EXPIRED'+(vb.vacc?' ('+fmtDate(vb.vacc)+')':''))+'</div><div style="font-size:9px;color:var(--rd);margin-top:1px;">Ask the owner to update records before '+tgt+'.</div></div>';}
-    if(d.emerg){const eb=d.emerg;const tgt=eb.bk?(eb.bk.svc+' '+fmtDate(eb.bk.sd)):'the next visit';html+='<div onclick="openDogByCid(\''+d.cid+'\')" style="cursor:pointer;padding:8px 10px;border-top:2px solid var(--rd);background:var(--rdl);"><div style="font-size:10px;font-weight:800;color:var(--rd);">📞 Emergency contact not recorded</div><div style="font-size:9px;color:var(--rd);margin-top:1px;">Ask the owner for an emergency contact before '+tgt+'.</div></div>';}
+    if(d.emerg){const eb=d.emerg;const tgt=eb.bk?(eb.bk.svc+' '+fmtDate(eb.bk.sd)):'the next visit';const mi=(eb.missing&&eb.missing.length)?eb.missing.join(', '):'emergency contact';html+='<div onclick="openDogByCid(\''+d.cid+'\')" style="cursor:pointer;padding:8px 10px;border-top:2px solid var(--rd);background:var(--rdl);"><div style="font-size:10px;font-weight:800;color:var(--rd);">📞 Missing contact details</div><div style="font-size:9px;color:var(--rd);margin-top:1px;">Ask the owner for: '+mi+' — before '+tgt+'.</div></div>';}
     // (37) Selfie nudge — this dog is boarding with us right now. Tick the box once you've taken one (persists to WF_Selfie).
     if(d.selfie){const sb=d.selfie.bk;html+='<div style="padding:8px 10px;border-top:2px solid #7C3AED;background:#7C3AED14;display:flex;align-items:flex-start;gap:8px;"><span onclick="event.stopPropagation();toggleSelfie(\''+sb.id+'\','+sb.ri+')" title="Tap when the selfie is taken" style="width:17px;height:17px;border-radius:5px;border:1.5px solid #7C3AED;flex-shrink:0;background:var(--wh);cursor:pointer;margin-top:1px;"></span><div onclick="openDogByCid(\''+d.cid+'\')" style="cursor:pointer;flex:1;min-width:0;"><div style="font-size:10px;font-weight:800;color:#7C3AED;">📸 Take a selfie with '+d.name+'</div><div style="font-size:9px;color:#7C3AED;margin-top:1px;">'+d.name+' is boarding with us now — grab a cute photo for the owner, then tick this off. 🐾</div></div></div>';}
     // All this dog's bookings in one list (soonest upcoming first, then most recent past) — each row carries its own status emoji.
@@ -491,6 +539,10 @@ const INTACT_COL='#D97706';// amber-700 — distinct from the red compat-Fight w
 function isIntact(dog){if(!dog)return false;const n=_gsNeuter(dog.genderStatus||dog.gender||'');if(n)return n==='intact';const leg=(dog.neut||'').toString().trim().toLowerCase();return leg==='no'||leg==='intact';}
 // Compact inline marker for tight contexts (calendar chips/bars). `cid` → dog via _dogByCid.
 function _intactMark(cid){const d=cid?_dogByCid(cid):null;return isIntact(d)?'<span title="Intact — not neutered/spayed" style="color:'+INTACT_COL+';font-weight:800;">⚠</span>':'';}
+// (#75) Watch list — a calm "extra care" marker (never shown to customers). Yes/No on the dog, with a required reason note.
+const WATCH_COL='#B45309';
+function isWatched(dog){return !!(dog&&(dog.watchList||'').toString().trim().toLowerCase()==='yes');}
+function _watchMark(cid){const d=cid?_dogByCid(cid):null;if(!isWatched(d))return'';const note=((d.watchNote||'extra care')+'').replace(/"/g,'’');return'<span title="Watch list — '+note+'" style="color:'+WATCH_COL+';font-weight:800;">⚑</span>';}
 // Compatibility result → colour/emoji/severity. Vocabulary: Friends/Good/Ignore/Not Good/Fight/Did not meet (+ legacy Suitable/Partial/Not Suitable).
 // Shared compatibility vocabulary — same options everywhere (booking overlap + History trial forms) so they never clobber each other (24).
 const COMPAT_OPTS=['Friends','Good','Ignore','Not Good','Fight','Did not meet'];
@@ -541,7 +593,7 @@ function _availMonthBlock(y,m,sd,ed,info){
     const occs=inR?occupantsOn(ds):[];const occ=occs.length;
     const bg=!inMo?'transparent':(inR?_capBg(occ):'var(--gr5)');
     const names=occs.map(b=>{const fl=_availFlag(_bkCid(b),info);
-      return'<span style="display:block;font-size:8px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:'+fl.col+';font-weight:'+(fl.met?'800':'500')+';">'+_intactMark(_bkCid(b))+(fl.met?fl.emoji:'')+(b.dog||'')+'</span>';}).join('');
+      return'<span style="display:block;font-size:8px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:'+fl.col+';font-weight:'+(fl.met?'800':'500')+';">'+_intactMark(_bkCid(b))+_watchMark(_bkCid(b))+(fl.met?fl.emoji:'')+(b.dog||'')+'</span>';}).join('');
     cells+='<div style="min-height:34px;border:1px solid var(--gr4);border-radius:4px;padding:2px;background:'+bg+';'+(inR?'box-shadow:inset 0 0 0 2px var(--pu);':'')+(inMo?'':'opacity:.3;')+(ds===today?'outline:1px dashed var(--bl);':'')+'">'
       +'<div style="font-size:8px;font-weight:700;display:flex;justify-content:space-between;color:'+(inMo?'var(--bk)':'var(--gr3)')+';"><span>'+d.getDate()+'</span>'+(inR&&occ?'<span style="color:'+_capCol(occ)+';">'+occ+'/'+CAL_CAP+'</span>':'')+'</div>'+names+'</div>';}
   const hd=['M','T','W','T','F','S','S'].map(x=>'<div style="font-size:7px;font-weight:700;color:var(--gr2);text-align:center;">'+x+'</div>').join('');
@@ -749,7 +801,8 @@ async function refreshBoard(){
     const bkRows=await readSheet(TABS.BK,'A1:BZ').catch(()=>[]);const bh=mkHdr(bkRows[0]||[]);bkHdrRow=bkRows[0]||[];bookings=bkRows.slice(1).map((r,i)=>mapBk(r,i,bh));
     const cr=await readSheet(TABS.COSTS,'A1:D').catch(()=>[]);costsHdrRow=cr[0]||[];const ch=mkHdr(cr[0]||[]);costs=cr.slice(1).map((r,i)=>({date:r[ch['Date']??-1]||'',cat:r[ch['Category']??-1]||'',amount:parseFloat(r[ch['Amount']??-1])||0,notes:r[ch['Notes']??-1]||'',ri:i+2})).filter(c=>c.date||c.notes||c.amount);// drop blank/cleared rows so a deleted cost doesn't reappear as an empty row after sync (map before filter keeps ri = real sheet row)
     const al=await readSheet(TABS.ACTLOG,'A1:G').catch(()=>[]);actlogHdrRow=al[0]||[];const alh=mkHdr(al[0]||[]);actLogs=al.slice(1).map(r=>({date:r[alh['Date']??-1]||'',activity:r[alh['Activity']??-1]||'',dogs:r[alh['DogName']??-1]||'',staff:r[alh['Staff']??-1]||'',dur:r[alh['Duration']??-1]||'',notes:r[alh['Notes']??-1]||''}));
-    const tl=await readSheet(TABS.TRIAL,'A1:G').catch(()=>[]);const tlh=mkHdr(tl[0]||[]);trialHdrRow=tl[0]||[];trialLogs=tl.slice(1).map((r,i)=>{const rv=n=>tlh[n]!==undefined?r[tlh[n]]||'':'';return{cid:rv('CustomerID'),dog:rv('DogName'),date:rv('Date'),mixedWith:rv('MixedWith'),obs:rv('Observations'),suitable:rv('Suitable'),ri:i+2};});
+    const cn=await readSheet(TABS.CONSENT,'A2:P').catch(()=>[]);consentMap={};cn.forEach(r=>{const cid=(r[0]||'').trim();if(!cid)return;const dt=r[2]||'';const cur=consentMap[cid];if(!cur||dt>=cur._dt)consentMap[cid]={_dt:dt,photo:(r[3]||'').trim(),feedTog:(r[8]||'').trim()};});
+    const tl=await readSheet(TABS.TRIAL,'A1:G').catch(()=>[]);const tlh=mkHdr(tl[0]||[]);trialHdrRow=tl[0]||[];trialLogs=tl.slice(1).map((r,i)=>{const rv=n=>tlh[n]!==undefined?r[tlh[n]]||'':'';return{cid:rv('CustomerID'),dog:rv('DogName'),date:rv('Date'),mixedWith:rv('MixedWith'),obs:rv('Observations'),suitable:rv('Suitable')||rv('Good'),ri:i+2};});
     const dl=await readSheet(TABS.DAILY,'A1:R').catch(()=>[]);const dlh=mkHdr(dl[0]||[]);dailyHdrRow=dl[0]||[];dailyLogRows=dl.slice(1);dailyLogSet=new Set(dailyLogRows.map(r=>(dlh['CustomerID']!==undefined?r[dlh['CustomerID']]||'':'')+'_'+(dlh['Date']!==undefined?r[dlh['Date']]||'':'')));
     const trn=await readSheet(TABS.TRAIN,'A2:K').catch(()=>[]);trainRecords=trn.map((r,i)=>({ri:i+2,date:r[0]||'',staff:r[1]||'',cat:r[2]||'',obj:r[3]||'',prov:r[4]||'',learnt:r[5]||'',cpd:r[6]||'',link:r[7]||'',materials:r[8]||'',next:r[9]||'',remind:r[10]||''}));// load training so To-Do repeat reminders work (Training feature)
     const [hlR,ftR,trR,acR]=await Promise.all([readSheet(TABS.HEALTH,'A1:Z1').catch(()=>[]),readSheet(TABS.FIGHT,'A1:Z1').catch(()=>[]),readSheet(TABS.TRANSPORT,'A1:Z1').catch(()=>[]),readSheet(TABS.ACTS,'A1:Z1').catch(()=>[])]);healthHdrRow=hlR[0]||[];fightHdrRow=ftR[0]||[];transportHdrRow=trR[0]||[];actsHdrRow=acR[0]||[];
@@ -802,7 +855,7 @@ function mapDog(r,i,h){
     commands:g('TrainingCommands'),sitters:g('PrevSitters'),updates:g('UpdateFrequency'),
     rel:g('Relationships'),notes:g('AdditionalNotes'),owner:g('Owner1'),phone:g('Phone1'),
     owner2:g('Owner2'),phone2:g('Phone2'),owner3:g('Owner3'),phone3:g('Phone3'),
-    addr:g('Address'),postcode:g('Postcode'),emergency:g('Emergency'),vet:g('Vet'),ins:g('Insurance'),insUrl:g('InsuranceURL'),emergName:g('EmergencyName'),emergPhone:g('EmergencyPhone'),emergRel:g('EmergencyRelationship'),
+    addr:g('Address'),postcode:g('Postcode'),emergency:g('Emergency'),vet:g('Vet'),ins:g('Insurance'),insUrl:g('InsuranceURL'),emergName:g('EmergencyName'),emergPhone:g('EmergencyPhone'),emergRel:g('EmergencyRelationship'),watchList:g('WatchList'),watchNote:g('WatchNote'),email:g('Email'),emergAddr:g('EmergencyAddress'),emergEmail:g('EmergencyEmail'),
     meetgreet:g('MeetGreetDate'),referral:g('Referral'),refNotes:g('ReferralNotes'),svc:g('Service'),
     status:g('Status'),remarks:g('Remarks'),emoji:'',jog:g('Jogging'),vaccUrl:g('VaccinationURL'),
     photoUrl:g('PhotoURL'),motivation:g('Motivation'),
@@ -826,16 +879,29 @@ function mapBk(r,i,h){
       consentSigned:rv('WF_ConsentSigned'),dropoff:rv('WF_DropoffReminder'),
       pickup:rv('WF_PickupReminder'),finalpay:rv('WF_FinalPayReminder'),
       reviewReq:rv('WF_ReviewRequest'),review:rv('WF_Review'),
-      dailyLogs:rv('WF_DailyLogs'),compat:rv('WF_Compat'),dbUpdated:rv('WF_DatabaseUpdated'),staffNotes:rv('WF_StaffNotes'),selfie:rv('WF_Selfie')},
+      dailyLogs:rv('WF_DailyLogs'),compat:rv('WF_Compat'),dbUpdated:rv('WF_DatabaseUpdated'),staffNotes:rv('WF_StaffNotes'),selfie:rv('WF_Selfie'),
+      quoteSent:rv('WF_QuoteSent'),meetGreet:rv('WF_MeetGreet'),overlapAppr:rv('WF_OverlapApproval'),trialReady:rv('WF_Trial'),prepaid:rv('WF_Prepay'),photosPosted:rv('WF_PhotosPosted')},
     bookingRef:rv('BookingRef'),prepayRef:rv('PrepaymentRef'),finalPayRef:rv('FinalPaymentRef'),
     ri:i+2};
 }
-function bkFieldMap(bk){const rem=bk.rem||['','','','','']; const wf=bk.wf||{};return{CustomerID:bk.customerId,DogName:bk.dog,ID:bk.id,ServiceType:bk.svc,StartDate:bk.sd,StartTime:bk.st,EndDate:bk.ed,EndTime:bk.et,DropoffLocation:bk.dropLoc,PickupLocation:bk.pickLoc,Revenue:bk.rev,Tips:bk.tips,Prepayment:bk.prepay,FinalPayment:bk.finalPay,UnitCost:bk.unit,DiscountNotes:bk.discNotes,RoverCommissionPct:bk.roverPct,RoverCommissionGBP:bk.roverAmt,Channel:bk.ch,Payment:bk.pay,Status:bk.status,Private:bk.priv?'Private':'',Month:bk.month,Rating:bk.rating,Feedback:bk.feedback,Rem1:rem[0]||'',Rem2:rem[1]||'',Rem3:rem[2]||'',Rem4:rem[3]||'',Rem5:rem[4]||'',WF_WhatsApp:wf.whatsapp||'',WF_PackingList:wf.packingList||'',WF_DocsReq:wf.docsReq||'',WF_ConsentSent:wf.consentSent||'',WF_DocsReceived:wf.docsReceived||'',WF_ConsentSigned:wf.consentSigned||'',WF_DropoffReminder:wf.dropoff||'',WF_PickupReminder:wf.pickup||'',WF_FinalPayReminder:wf.finalpay||'',WF_ReviewRequest:wf.reviewReq||'',WF_Review:wf.review||'',WF_DailyLogs:wf.dailyLogs||'',WF_Compat:wf.compat||'',WF_DatabaseUpdated:wf.dbUpdated||'',WF_StaffNotes:wf.staffNotes||'',WF_Selfie:wf.selfie||'',BookingRef:bk.bookingRef||'',PrepaymentRef:bk.prepayRef||'',FinalPaymentRef:bk.finalPayRef||''};}
+function bkFieldMap(bk){const rem=bk.rem||['','','','','']; const wf=bk.wf||{};return{CustomerID:bk.customerId,DogName:bk.dog,ID:bk.id,ServiceType:bk.svc,StartDate:bk.sd,StartTime:bk.st,EndDate:bk.ed,EndTime:bk.et,DropoffLocation:bk.dropLoc,PickupLocation:bk.pickLoc,Revenue:bk.rev,Tips:bk.tips,Prepayment:bk.prepay,FinalPayment:bk.finalPay,UnitCost:bk.unit,DiscountNotes:bk.discNotes,RoverCommissionPct:bk.roverPct,RoverCommissionGBP:bk.roverAmt,Channel:bk.ch,Payment:bk.pay,Status:bk.status,Private:bk.priv?'Private':'',Month:bk.month,Rating:bk.rating,Feedback:bk.feedback,Rem1:rem[0]||'',Rem2:rem[1]||'',Rem3:rem[2]||'',Rem4:rem[3]||'',Rem5:rem[4]||'',WF_WhatsApp:wf.whatsapp||'',WF_PackingList:wf.packingList||'',WF_DocsReq:wf.docsReq||'',WF_ConsentSent:wf.consentSent||'',WF_DocsReceived:wf.docsReceived||'',WF_ConsentSigned:wf.consentSigned||'',WF_DropoffReminder:wf.dropoff||'',WF_PickupReminder:wf.pickup||'',WF_FinalPayReminder:wf.finalpay||'',WF_ReviewRequest:wf.reviewReq||'',WF_Review:wf.review||'',WF_DailyLogs:wf.dailyLogs||'',WF_Compat:wf.compat||'',WF_DatabaseUpdated:wf.dbUpdated||'',WF_StaffNotes:wf.staffNotes||'',WF_Selfie:wf.selfie||'',WF_QuoteSent:wf.quoteSent||'',WF_MeetGreet:wf.meetGreet||'',WF_OverlapApproval:wf.overlapAppr||'',WF_Trial:wf.trialReady||'',WF_Prepay:wf.prepaid||'',WF_PhotosPosted:wf.photosPosted||'',BookingRef:bk.bookingRef||'',PrepaymentRef:bk.prepayRef||'',FinalPaymentRef:bk.finalPayRef||''};}
 function bkRowVals(bk){return rowFromMap(bkHdrRow,bkFieldMap(bk),TABS.BK.h);}
+// (#76) Arrivals / Pick-ups strip at the top of the daily board — staggered drop-off/pick-up times live HERE, time-sorted, not buried in each card.
+function renderTodayMoves(validBks,today){
+  const el=document.getElementById('todayMoves');if(!el)return;
+  const owner=cid=>{const d=_dogByCid(cid);return d&&d.owner?d.owner:'';};
+  const arrivals=validBks.filter(b=>b.sd===today).map(b=>({t:b.st||'',dog:b.dog,cid:b.customerId})).sort((a,b)=>(a.t||'99:99').localeCompare(b.t||'99:99'));
+  const pickups=validBks.filter(b=>(b.ed||b.sd)===today).map(b=>({t:b.et||'',dog:b.dog,cid:b.customerId})).sort((a,b)=>(a.t||'99:99').localeCompare(b.t||'99:99'));
+  if(!arrivals.length&&!pickups.length){el.innerHTML='';return;}
+  const row=m=>'<div onclick="openDogByCid(\''+(m.cid||'')+'\')" style="display:flex;align-items:baseline;gap:6px;padding:3px 0;font-size:11px;cursor:pointer;"><span style="font-family:var(--fb);font-weight:800;color:var(--bk);min-width:40px;font-variant-numeric:tabular-nums;">'+(m.t||'—')+'</span>'+_watchMark(m.cid)+_intactMark(m.cid)+'<span style="font-weight:700;color:var(--gr);">'+(m.dog||'')+'</span>'+(owner(m.cid)?'<span style="color:var(--gr3);font-size:10px;">'+owner(m.cid)+'</span>':'')+'</div>';
+  const col=(title,c,arr)=>'<div style="flex:1;min-width:0;background:var(--wh);border:1px solid var(--gr4);border-radius:12px;padding:9px 11px;"><div style="font-size:10px;font-weight:800;color:'+c+';text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;">'+title+' ('+arr.length+')</div>'+(arr.length?arr.map(row).join(''):'<div style="font-size:10px;color:var(--gr3);">None</div>')+'</div>';
+  el.innerHTML='<div style="display:flex;gap:8px;padding:8px 13px 0;align-items:stretch;">'+col('⬇️ Arrivals today','var(--gn)',arrivals)+col('⬆️ Pick-ups today','var(--or)',pickups)+'</div>';
+}
 function renderBoard(){
   const q=(document.getElementById('dogSearch')?.value||'').toLowerCase();const today=todayStr();
   const in7=new Date();in7.setDate(in7.getDate()+7);const in7s=in7.toISOString().split('T')[0];
   const validBks=bookings.filter(b=>!['Cancelled','Canceled'].includes(b.status));
+  renderTodayMoves(validBks,today);
   let dogs=q?allDogs.filter(d=>d.name.toLowerCase().includes(q)||d.cid.toLowerCase().includes(q)||(d.breed||'').toLowerCase().includes(q)):allDogs;
   const active=[],week=[],upcoming=[],other=[];
   dogs.forEach(d=>{
@@ -923,7 +989,7 @@ function renderCards(entries,c,cls,counts){counts=counts||{};
     const card=document.createElement('div');card.className='dcard tlc'+(cls?' '+cls:'')+(live?' tlc-live':'');card.onclick=()=>openProfile(dog);
     card.setAttribute('role','button');card.tabIndex=0;card.onkeydown=e=>{if(e.key==='Enter'&&e.target===card)openProfile(dog);};
     card.innerHTML='<div class="tlc-top"><div class="tlc-av">'+av+'<span>'+initial+'</span>'+(live?'<i class="tlc-live-dot" title="Here today"></i>':'')+'</div>'+
-      '<div class="tlc-id"><div class="tlc-n">'+esc(dog.name)+(isBdayMo?' 🎂':'')+'</div><div class="tlc-s">'+esc(sub||'-')+'</div><div class="tlc-cid">'+esc(dog.cid)+'</div></div>'+
+      '<div class="tlc-id"><div class="tlc-n">'+_watchMark(dog.cid)+esc(dog.name)+(isBdayMo?' 🎂':'')+(_photoMark(dog.cid)?' '+_photoMark(dog.cid):'')+'</div><div class="tlc-s">'+esc(sub||'-')+'</div><div class="tlc-cid">'+esc(dog.cid)+'</div></div>'+
       '<div class="tlc-right">'+badge+svc+'</div></div>'+body;
     c.appendChild(card);
   });
@@ -956,6 +1022,27 @@ function filterBmDog(){const q=(document.getElementById('bm_dog_search')?.value|
 
 function waLink(ph){if(!ph)return'';const n=ph.replace(/[^0-9]/g,'');return'<a href="https://wa.me/'+n+'" target="_blank" style="color:var(--gn);font-weight:600;text-decoration:none;">'+ph+' 💬</a>';}
 // ==================== PROFILE ====================
+// (#68/#70) Per-dog compatibility panel on the profile: the Tong-Tong (resident dog) result up top, then every other dog met, colour-coded. Reads the Compatibility (Trial-Log) engine.
+function buildCompat(dog){
+  const el=document.getElementById('profCompat');if(!el)return;
+  if(!dog||!dog.cid){el.innerHTML='';return;}
+  const TT='TCL-TO1001';const info=_availRiskInfo(dog.cid);
+  const tint=c=>'color-mix(in srgb,'+c+' 13%,var(--wh))';
+  const chip=(emoji,txt,col,bg)=>'<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:'+col+';background:'+bg+';border:1px solid '+col+';border-radius:99px;padding:3px 10px;">'+emoji+' '+txt+'</span>';
+  let tt='';
+  if(dog.cid!==TT){
+    const m=info.met[TT];
+    if(m){const meta=_compatMeta(m.result);tt='<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px;"><span style="font-size:11px;color:var(--gr2);font-weight:700;">Tong Tong (resident):</span>'+chip(meta.emoji,m.result,meta.col,tint(meta.col))+'<span style="font-size:9px;color:var(--gr3);">'+(m.count>1?m.count+'× · ':'')+'last '+fmtDate(m.lastDate)+'</span></div>';}
+    else tt='<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px;"><span style="font-size:11px;color:var(--gr2);font-weight:700;">Tong Tong (resident):</span>'+chip('⚪','Not met yet','var(--gr3)','var(--gr5)')+'<span style="font-size:9px;color:var(--or);font-weight:700;">arrange a meet &amp; greet</span></div>';
+  }
+  const partners=Object.keys(info.met).filter(cid=>cid!==TT).sort((a,b)=>{const d=_compatMeta(info.met[a].result).rank-_compatMeta(info.met[b].result).rank;return d||(info.met[b].lastDate||'').localeCompare(info.met[a].lastDate||'');});
+  const rows=partners.map(cid=>{const m=info.met[cid];const meta=_compatMeta(m.result);const nm=(_dogByCid(cid)||{}).name||cid;return '<div style="display:flex;align-items:center;gap:8px;padding:6px 2px;border-top:1px solid var(--gr5);font-size:11px;"><span style="font-size:13px;">'+meta.emoji+'</span><span style="flex:1;color:var(--gr);font-weight:600;min-width:0;">'+nm+'</span><span style="color:'+meta.col+';font-weight:700;">'+m.result+'</span><span style="font-size:9px;color:var(--gr3);white-space:nowrap;">'+(m.count>1?m.count+'× · ':'')+fmtDate(m.lastDate)+'</span></div>';}).join('');
+  let body=tt;
+  if(rows)body+='<div style="font-size:9px;font-weight:700;color:var(--gr3);text-transform:uppercase;letter-spacing:.03em;margin:4px 0 2px;">Other dogs met</div>'+rows;
+  else if(!tt)body='<div style="font-size:10px;color:var(--gr3);padding:4px 2px;">No compatibility logged yet. Add via ➕ Add log → 🐾 Dog Compatibility.</div>';
+  else if(dog.cid!==TT)body+='<div style="font-size:10px;color:var(--gr3);padding:4px 2px;">No other dogs met yet.</div>';
+  el.innerHTML='<div style="font-size:11px;font-weight:800;color:var(--or);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px;">🐾 Compatibility</div>'+body;
+}
 function openProfile(dog){
   curDog=dog;histCache={};
   const photo=resolvePhotoUrl(dog);
@@ -963,7 +1050,7 @@ function openProfile(dog){
   const wrap=document.getElementById('profPhotoWrap');let img=wrap.querySelector('img.pl');
   if(!img){img=document.createElement('img');img.className='pl';img.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;';wrap.appendChild(img);}
   img.onerror=()=>{img.style.display='none';};img.style.display=photo?'block':'none';if(photo)img.src=photo;updateCopyPhotoBtn();
-  buildTodayLog();buildSummary(dog);buildProfInfo(dog);buildConsent(dog);buildServices(dog);
+  buildTodayLog();buildSummary(dog);buildLoyalty(dog);buildCompat(dog);buildProfInfo(dog);buildConsent(dog);buildServices(dog);
   document.getElementById('histList').innerHTML='<div class="hload">Loading...</div>';
   document.querySelectorAll('.hfb').forEach(b=>b.classList.remove('active'));
   const allBtn=document.querySelector('.hfb[onclick*="all"]');if(allBtn)allBtn.classList.add('active');
@@ -1024,8 +1111,8 @@ const _PROF_SECTIONS={
   basic:{title:'🐾 Basic Info',fields:[['name','Name','text'],['breed','Breed','text'],['weight','Weight (kg)','text'],['birthday','Birthday','date'],['genderStatus','Gender & Neuter Status','select',['','Male – Intact','Male – Neutered','Female – Intact','Female – Spayed']],['chip','Microchip','text'],['rescue','Rescue dog?','select',['','Yes','No']],['motivation','Motivation','text'],['dogfriends','Dog compatibility','text'],['rel','Relationships','text']]},
   food:{title:'🩺 Food & Health',fields:[['food','Food type','select',['','Dry food','Wet food','Mixed','Raw']],['foodMeasure','Food measurement','text'],['dietNotes','Diet notes','textarea'],['allerg','Allergies','text'],['med','Medical / medication','text'],['medSchedule','Medication volume & schedule','text'],['vacc','Last vaccination','date'],['vaccUrl','Vaccination record (Drive link)','text'],['flea','Flea/tick','text']]},
   behaviour:{title:'🦴 Behaviour & Routine',fields:[['behav','Behaviour at home','textarea'],['walk','Walking schedule','text'],['car','Car seat','select',['','Back seat','Car boot','Dog crate in boot','Front passenger']],['sleep','Normally sleeps','text'],['escape','Escape attempts','text'],['toilet','Toilet trained','text'],['alone','Can be left alone (hrs)','text'],['commands','Training commands','textarea'],['sitters','Previous sitters','text'],['updates','Update frequency','text'],['fears','Fears','text'],['notouch','Untouchable areas','text']]},
-  remarks:{title:'⭐ Staff Remarks',fields:[['nervous','Nervous level (1–5)','num'],['anxiety','Separation anxiety (1–5)','num'],['jog','Jogging suitability (1–5)','num'],['barking','Barking level (1–5)','num'],['socia','Sociability with dogs (1–5)','num'],['rmHome','At home','textarea'],['rmOut','Outdoor','textarea'],['rmIn','Indoor','textarea'],['rmSleep','Sleeping pattern','textarea'],['rmFood','Food','textarea'],['rmDogs','With other dogs','textarea'],['remarks','General remarks','textarea'],['notes','Additional notes','textarea']]},
-  owners:{title:'📞 Owners & Contacts',fields:[['owner','Owner 1','text'],['phone','Phone 1','text'],['owner2','Owner 2','text'],['phone2','Phone 2','text'],['owner3','Owner 3','text'],['phone3','Phone 3','text'],['addr','Address','text'],['postcode','Postcode','text'],['emergName','Emergency name','text'],['emergPhone','Emergency phone','text'],['emergRel','Emergency relationship','text'],['vet','Vet','text'],['ins','Insurance','text'],['insUrl','Insurance document (Drive link)','text'],['meetgreet','Meet & greet date','date'],['referral','Referred by','text'],['refNotes','Referral notes','text']]}
+  remarks:{title:'⭐ Staff Remarks',fields:[['nervous','Nervous level (1–5)','num'],['anxiety','Separation anxiety (1–5)','num'],['jog','Jogging suitability (1–5)','num'],['barking','Barking level (1–5)','num'],['socia','Sociability with dogs (1–5)','num'],['rmHome','At home','textarea'],['rmOut','Outdoor','textarea'],['rmIn','Indoor','textarea'],['rmSleep','Sleeping pattern','textarea'],['rmFood','Food','textarea'],['rmDogs','With other dogs','textarea'],['remarks','General remarks','textarea'],['notes','Additional notes','textarea'],['watchList','⚑ Watch list (extra care)','select',['','Yes','No']],['watchNote','Watch-list reason (internal only)','textarea']]},
+  owners:{title:'📞 Owners & Contacts',fields:[['owner','Owner 1','text'],['phone','Phone 1','text'],['email','Owner email','text'],['owner2','Owner 2','text'],['phone2','Phone 2','text'],['owner3','Owner 3','text'],['phone3','Phone 3','text'],['addr','Address','text'],['postcode','Postcode','text'],['emergName','Emergency name','text'],['emergPhone','Emergency phone','text'],['emergRel','Emergency relationship','text'],['emergAddr','Emergency address','text'],['emergEmail','Emergency email','text'],['vet','Vet','text'],['ins','Insurance','text'],['insUrl','Insurance document (Drive link)','text'],['meetgreet','Meet & greet date','date'],['referral','Referred by','text'],['refNotes','Referral notes','text']]}
 };
 function openSectionEdit(key){
   if(!curDog)return;const sec=_PROF_SECTIONS[key];if(!sec)return;const d=curDog;
@@ -1123,7 +1210,7 @@ async function saveLog(){
   if(document.getElementById('inc_health')?.classList.contains('open'))saves.push(appendRow(TABS.HEALTH,rowFromMap(healthHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:today,Owner:curDog.owner||'',Issue:gv('ih_issue'),Category:gv('ih_cat'),Location:'',Importance:gv('ih_imp'),Description:gv('ih_desc'),RootCause:gv('ih_cause'),NextStep:gv('ih_next'),Private:priv},TABS.HEALTH.h)));
   if(document.getElementById('inc_fight')?.classList.contains('open')){const sel=document.getElementById('if_others');const oth=sel?Array.from(sel.selectedOptions).map(o=>o.value).join(', '):'';saves.push(appendRow(TABS.FIGHT,rowFromMap(fightHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:today,Time:gv('if_time'),Owner:curDog.owner||'',OtherDogs:oth,Issue:gv('if_issue'),Importance:gv('if_imp'),Injuries:gv('if_inj'),Treatment:gv('if_treat'),Prevention:gv('if_prev'),Private:priv},TABS.FIGHT.h)));}
   if(document.getElementById('inc_transport')?.classList.contains('open'))saves.push(appendRow(TABS.TRANSPORT,rowFromMap(transportHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:today,Transporter:gv('it_name'),Vehicle:gv('it_vehicle'),Plate:gv('it_plate'),JourneyType:gv('it_type'),Time:gv('it_time'),Notes:gv('it_notes'),Private:priv,From:gv('it_from'),To:gv('it_to')},TABS.TRANSPORT.h)));
-  if(document.getElementById('inc_trial')?.classList.contains('open')){const sel2=document.getElementById('itr_others');const oth2=sel2?Array.from(sel2.selectedOptions).map(o=>o.value).join(', '):'';saves.push(appendRow(TABS.TRIAL,rowFromMap(trialHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:today,MixedWith:oth2,Observations:gv('itr_obs'),Suitable:gv('itr_suit'),Private:priv},TABS.TRIAL.h)));}
+  if(document.getElementById('inc_trial')?.classList.contains('open')){const sel2=document.getElementById('itr_others');const oth2=sel2?Array.from(sel2.selectedOptions).map(o=>o.value).join(', '):'';saves.push(appendRow(TABS.TRIAL,rowFromMap(trialHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:today,MixedWith:oth2,Observations:gv('itr_obs'),Suitable:gv('itr_suit'),Good:gv('itr_suit'),Private:priv},TABS.TRIAL.h)));}
   try{await Promise.all(saves);histCache={};dailyLogSet.add(curDog.cid+'_'+today);_logSelectedActs=[];renderLogActPills();st.style.color='var(--gn)';st.textContent='Log saved!';setTimeout(()=>st.style.display='none',3000);}catch(e){st.style.color='var(--rd)';st.textContent=e.message;}
 }
 // ==================== (45) FEEDING VIEW ====================
@@ -1144,6 +1231,17 @@ function _fvShow(){const h=_fvHost();if(!h)return null;const sc=document.getElem
 function _fvOnSiteDogs(){const today=todayStr();const seen=new Set();const out=[];
   bookings.filter(b=>!['Cancelled','Canceled'].includes(b.status)&&b.sd&&b.sd<=today&&(b.ed||b.sd)>=today).forEach(b=>{const d=allDogs.find(x=>bkMatchesDog(b,x));if(d&&!seen.has(d.cid)){seen.add(d.cid);out.push(d);}});
   out.sort((a,c)=>(a.name||'').localeCompare(c.name||''));return out;}
+// (#82) Bulk-log a Transport (outing) or Activity for every on-site dog at once. `detail` optional (else prompts).
+async function fvBulkLog(kind,detail){
+  const dogs=_fvOnSiteDogs();if(!dogs.length){toast('No dogs on-site','warn');return;}
+  if(detail===undefined){detail=prompt(kind==='travel'?'Group outing — where did they go? (e.g. Hengrove Park)':'Group activity — what did they do?','');if(detail===null)return;}
+  const today=todayStr();const now=new Date();const tm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  const saves=dogs.map(d=>kind==='travel'
+    ? appendRow(TABS.TRANSPORT,rowFromMap(transportHdrRow,{CustomerID:d.cid,DogName:d.name,Date:today,Transporter:'',Vehicle:'',Plate:'',JourneyType:'Outing',Time:tm,Notes:'',Private:'',From:'',To:detail||''},TABS.TRANSPORT.h))
+    : appendRow(TABS.ACTLOG,rowFromMap(actlogHdrRow,{CustomerID:d.cid,DogName:d.name,Date:today,Activity:detail||'',Staff:'',Duration:'',Notes:''},TABS.ACTLOG.h)));
+  try{await Promise.all(saves);toast((kind==='travel'?'🚕 Outing':'🎯 Activity')+' logged for '+dogs.length+' dog'+(dogs.length>1?'s':''),'ok');histCache={};}
+  catch(e){alert('Some entries failed to save: '+e.message);}
+}
 function openFeedAll(){_fvFrom=null;if(!_fvShow())return;renderFeedAll();}
 function openFeedingViewForCid(cid,from){const d=allDogs.find(x=>x.cid===cid);if(!d)return;curDog=d;_fvFrom=from||null;_openFvSingle();}
 function openFeedingView(){if(!curDog)return;_fvFrom=null;_openFvSingle();}// from the profile hero
@@ -1167,6 +1265,12 @@ function renderFeedAll(){
     '<div style="display:flex;flex-wrap:wrap;gap:.3em;">'+
     _FV_BOARD.map(([k,lbl])=>'<button onclick="fvBulkMark(\''+k+'\')" style="background:var(--wh);border:1.5px solid var(--gn);color:var(--gn);border-radius:99px;padding:.28em .7em;font-size:.72em;font-weight:800;cursor:pointer;font-family:var(--fb);white-space:nowrap;">'+lbl+' ✓</button>').join('')+
     '</div></div>';
+  // (#82) bulk travel/activity — we often take the on-site dogs out together, so log a Transport or Activity entry for all at once.
+  html+='<div style="flex-shrink:0;background:var(--bll);border:1px solid var(--bl);border-radius:10px;padding:.4em .55em;margin-bottom:.45em;display:flex;flex-wrap:wrap;gap:.3em;align-items:center;">'+
+    '<span style="font-size:.62em;font-weight:800;color:var(--bl);text-transform:uppercase;letter-spacing:.03em;margin-right:.1em;">Log for all:</span>'+
+    '<button onclick="fvBulkLog(\'travel\')" style="background:var(--wh);border:1.5px solid var(--bl);color:var(--bl);border-radius:99px;padding:.28em .7em;font-size:.72em;font-weight:800;cursor:pointer;font-family:var(--fb);white-space:nowrap;">🚕 Group outing</button>'+
+    '<button onclick="fvBulkLog(\'activity\')" style="background:var(--wh);border:1.5px solid var(--bl);color:var(--bl);border-radius:99px;padding:.28em .7em;font-size:.72em;font-weight:800;cursor:pointer;font-family:var(--fb);white-space:nowrap;">🎯 Group activity</button>'+
+    '</div>';
   html+='<div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:.45em;align-content:start;min-height:0;">';
   dogs.forEach(d=>{
     const food=_fvVal(d.foodMeasure),medS=_fvVal(d.medSchedule),allerg=_fvVal(d.allerg),diet=_fvVal(d.dietNotes);
@@ -1178,6 +1282,7 @@ function renderFeedAll(){
     html+='<div style="background:var(--wh);border:1px solid var(--gr4);border-radius:12px;padding:.5em .55em;display:flex;flex-direction:column;gap:.3em;min-width:0;overflow:hidden;">'+
       '<div style="display:flex;align-items:center;gap:.4em;min-width:0;">'+av+
         '<div onclick="closeFeedingView();openDogByCid(\''+d.cid+'\')" title="Open profile" style="flex:1;min-width:0;font-weight:800;color:var(--bl);line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;text-decoration:underline;">'+esc(d.name)+'</div>'+
+        '<span style="flex-shrink:0;font-size:.9em;">'+_photoMark(d.cid)+'</span>'+
         '<button onclick="openFeedingViewForCid(\''+d.cid+'\',\'all\')" style="flex-shrink:0;background:var(--or);color:#fff;border:none;border-radius:8px;padding:.32em .6em;font-size:.82em;font-weight:800;cursor:pointer;font-family:var(--fb);">+Log</button>'+
       '</div>'+
       (allerg?'<div style="background:var(--rdl);border-radius:7px;padding:.2em .5em;color:var(--rd);font-weight:800;font-size:.8em;line-height:1.2;">⚠️ '+esc(allerg)+'</div>':'')+
@@ -1232,9 +1337,14 @@ async function fvBoardTog(cid,key){
 // (63) One tap marks an item ✓ done for EVERY on-site dog (no-med dogs get N/A for the med items).
 async function fvBulkMark(key){
   const dogs=_fvOnSiteDogs();if(!dogs.length)return;const today=todayStr();
-  dogs.forEach(d=>{const lk='log_'+d.cid+'_'+today;const sv=JSON.parse(localStorage.getItem(lk)||'{}');const noMeds=!_fvVal(d.medSchedule)&&!_fvVal(d.med);sv[key]=((key==='medAm'||key==='medPm')&&noMeds)?'na':'yes';localStorage.setItem(lk,JSON.stringify(sv));});
+  // (#84) meals: only bulk-feed dogs whose owner consented to feed-together; others must be fed (and logged) separately.
+  const meal=(key==='breakfast'||key==='dinner');
+  const targets=meal?dogs.filter(d=>_feedTogOk(d.cid)):dogs;
+  const skipped=meal?(dogs.length-targets.length):0;
+  if(!targets.length){if(typeof toast==='function')toast('No on-site dog has feed-together consent — feed & log each separately','warn');return;}
+  targets.forEach(d=>{const lk='log_'+d.cid+'_'+today;const sv=JSON.parse(localStorage.getItem(lk)||'{}');const noMeds=!_fvVal(d.medSchedule)&&!_fvVal(d.med);sv[key]=((key==='medAm'||key==='medPm')&&noMeds)?'na':'yes';localStorage.setItem(lk,JSON.stringify(sv));});
   renderFeedAll();if(typeof toast==='function')toast('Saving all…','ok');
-  try{const raw=await readSheet(TABS.DAILY,'A1:R').catch(()=>[]);for(const d of dogs){await saveDailyLogFor(d.cid,d.name,raw);}if(typeof toast==='function')toast('✓ Updated '+dogs.length+' dog'+(dogs.length!==1?'s':''),'ok');try{updatePendingBadge();renderBoard();}catch(e){}}catch(e){if(typeof toast==='function')toast('⚠️ Bulk save failed: '+(e.message||e),'err');}
+  try{const raw=await readSheet(TABS.DAILY,'A1:R').catch(()=>[]);for(const d of targets){await saveDailyLogFor(d.cid,d.name,raw);}if(typeof toast==='function')toast('✓ Updated '+targets.length+' dog'+(targets.length!==1?'s':'')+(skipped?' · '+skipped+' fed separately (no consent)':''),'ok');try{updatePendingBadge();renderBoard();}catch(e){}}catch(e){if(typeof toast==='function')toast('⚠️ Bulk save failed: '+(e.message||e),'err');}
 }
 function renderFeedingView(){
   const host=_fvHost();if(!host||!curDog)return;const d=curDog;
@@ -1291,14 +1401,15 @@ function buildProfInfo(dog){
   // (41) Intact (not neutered/spayed) — harder to manage, so warn up front.
   const intactBanner=isIntact(dog)?'<div style="background:#FEF3C7;border:1px solid '+INTACT_COL+';border-radius:8px;padding:10px 14px;margin-bottom:10px;color:'+INTACT_COL+';font-weight:600;font-size:13px;">⚠️ Not neutered/spayed — take extra care with mixing, marking and escape risk while in our care.</div>':'';
   const _gsDisplay=(dog.genderStatus||dog.gender+(dog.neut?(' · '+(dog.neut==='Yes'?'Neutered/Spayed':'Intact')):''))+(isIntact(dog)?' <span style="color:'+INTACT_COL+';font-weight:800;">⚠️ Intact</span>':'');
+  const watchBanner=isWatched(dog)?'<div style="background:#FEF3C7;border:1px solid '+WATCH_COL+';border-radius:8px;padding:10px 14px;margin-bottom:10px;color:'+WATCH_COL+';font-weight:700;font-size:13px;">⚑ Watch list — extra care'+(dog.watchNote?': <span style="font-weight:600;">'+((dog.watchNote+'').replace(/</g,'&lt;'))+'</span>':'')+'</div>':'';
   document.getElementById('profInfoBody').innerHTML=
-    vaccBanner+intactBanner+
+    vaccBanner+intactBanner+watchBanner+
     '<div class="psec" style="--sc:var(--or);"><div class="psec-h"><span class="psec-ic">🐾</span>Basic Info'+eb('basic')+'</div>'+ir('Name',dog.name)+ir('Breed',dog.breed)+ir('Weight',dog.weight?dog.weight+'kg':'')+ir('Birthday',dog.birthday?(dog.bdayType==='approx'?'Approx. '+fmtDate(dog.birthday):fmtDateFull(dog.birthday)):'')+ir('Age',calcAge(dog.birthday))+ir('Gender & Neuter Status',_gsDisplay)+ir('Microchip',dog.chip)+ir('Rescue',dog.rescue)+ir('Motivation',dog.motivation)+ir('Dog compatibility',dog.dogfriends)+ir('Relationships',dog.rel)+'</div>'+
     '<div class="psec" style="--sc:var(--rd);"><div class="psec-h"><span class="psec-ic">🩺</span>Food &amp; Health'+eb('food')+'</div>'+ir('Food type',dog.food)+ir('Food measurement',dog.foodMeasure)+ir('Diet notes',dog.dietNotes)+ir('Allergies',dog.allerg)+ir('Medical',dog.med)+ir('Medication schedule',dog.medSchedule)+vaccRow+vaccUrlRow+ir('Flea/tick',dog.flea)+'</div>'+
     '<div class="psec" style="--sc:var(--hn);"><div class="psec-h"><span class="psec-ic">🦴</span>Behaviour &amp; Routine'+eb('behaviour')+'</div>'+ir('Behaviour',dog.behav)+ir('Walking schedule',dog.walk)+ir('Car seat',dog.car)+ir('Normally sleeps',dog.sleep)+ir('Escape attempts',dog.escape)+ir('Toilet trained',dog.toilet)+ir('Can be left alone',dog.alone?dog.alone+' hrs':'')+ir('Training commands',dog.commands)+ir('Previous sitters',dog.sitters)+ir('Update frequency',dog.updates)+ir('Fears',dog.fears)+ir('Untouchable',dog.notouch)+'</div>'+
     (dog.notes?'<div class="psec" style="--sc:var(--gr2);"><div class="psec-h"><span class="psec-ic">📝</span>Notes</div>'+ir('Notes',dog.notes)+'</div>':'')+
     '<div class="psec" style="--sc:var(--cn);"><div class="psec-h"><span class="psec-ic">⭐</span>Staff Remarks'+eb('remarks')+'</div>'+(dog.nervous?'<div class="irow"><span class="ikey">Nervous level</span><span class="ival" style="display:flex;align-items:center;gap:3px;flex:1;">'+nbar(dog.nervous,nc(dog.nervous))+'</span></div>':'')+(dog.anxiety?'<div class="irow"><span class="ikey">Sep. anxiety</span><span class="ival" style="display:flex;align-items:center;gap:3px;flex:1;">'+nbar(dog.anxiety,parseInt(dog.anxiety)>=4?'var(--rd)':'var(--pu)')+'</span></div>':'')+(dog.jog?'<div class="irow"><span class="ikey">Jogging suitability</span><span class="ival" style="display:flex;align-items:center;gap:3px;flex:1;">'+nbar(dog.jog,'var(--gn)')+'</span></div>':'')+(dog.barking?'<div class="irow"><span class="ikey">Barking level</span><span class="ival" style="display:flex;align-items:center;gap:3px;flex:1;">'+nbar(dog.barking,parseInt(dog.barking)>=4?'var(--rd)':'var(--hn)')+'</span></div>':'')+(dog.socia?'<div class="irow"><span class="ikey">Sociability with dogs</span><span class="ival" style="display:flex;align-items:center;gap:4px;flex:1;">'+nbar(dog.socia,'var(--pu)')+'</span></div>':'')+ir('At home',dog.rmHome)+ir('Outdoor',dog.rmOut)+ir('Indoor',dog.rmIn)+ir('Sleeping pattern',dog.rmSleep)+ir('Food',dog.rmFood)+ir('With other dogs',dog.rmDogs)+ir('General',dog.remarks)+'</div>'+
-    '<div class="psec" style="--sc:var(--bl);"><div class="psec-h"><span class="psec-ic">📞</span>Owners &amp; Contacts'+eb('owners')+'</div>'+ir('Owner 1',dog.owner)+(dog.phone?'<div class="irow"><span class="ikey">Phone 1</span><span class="ival">'+waLink(dog.phone)+'</span></div>':'')+ir('Owner 2',dog.owner2)+(dog.phone2?'<div class="irow"><span class="ikey">Phone 2</span><span class="ival">'+waLink(dog.phone2)+'</span></div>':'')+ir('Owner 3',dog.owner3)+(dog.phone3?'<div class="irow"><span class="ikey">Phone 3</span><span class="ival">'+waLink(dog.phone3)+'</span></div>':'')+(dog.addr||dog.postcode?'<div class="irow"><span class="ikey">Address</span><span class="ival"><a href="https://maps.google.com/?q='+encodeURIComponent((dog.addr||'')+(dog.postcode?' '+dog.postcode:''))+'" target="_blank" style="color:var(--bl);text-decoration:none;">'+(dog.addr||(dog.postcode||''))+'</a></span></div>':'')+ir('Postcode',dog.postcode)+ir('Emergency name',dog.emergName)+(dog.emergPhone?'<div class="irow"><span class="ikey">Emergency phone</span><span class="ival">'+waLink(dog.emergPhone)+'</span></div>':'')+ir('Emergency relationship',dog.emergRel)+((!dog.emergName&&!dog.emergPhone&&dog.emergency)?ir('Emergency (old)',dog.emergency):'')+ir('Vet',dog.vet)+ir('Insurance',dog.ins)+(dog.insUrl?'<div class="irow"><span class="ikey">Insurance document</span><span class="ival"><a href="'+gdriveDirect(dog.insUrl)+'" target="_blank" style="color:var(--bl);text-decoration:none;">View document 📄</a></span></div>':'')+ir('Meet &amp; greet',fmtDateFull(dog.meetgreet))+ir('Referred by',dog.referral)+ir('Referral notes',dog.refNotes)+'</div>'+
+    '<div class="psec" style="--sc:var(--bl);"><div class="psec-h"><span class="psec-ic">📞</span>Owners &amp; Contacts'+eb('owners')+'</div>'+ir('Owner 1',dog.owner)+(dog.phone?'<div class="irow"><span class="ikey">Phone 1</span><span class="ival">'+waLink(dog.phone)+'</span></div>':'')+ir('Owner email',dog.email)+ir('Owner 2',dog.owner2)+(dog.phone2?'<div class="irow"><span class="ikey">Phone 2</span><span class="ival">'+waLink(dog.phone2)+'</span></div>':'')+ir('Owner 3',dog.owner3)+(dog.phone3?'<div class="irow"><span class="ikey">Phone 3</span><span class="ival">'+waLink(dog.phone3)+'</span></div>':'')+(dog.addr||dog.postcode?'<div class="irow"><span class="ikey">Address</span><span class="ival"><a href="https://maps.google.com/?q='+encodeURIComponent((dog.addr||'')+(dog.postcode?' '+dog.postcode:''))+'" target="_blank" style="color:var(--bl);text-decoration:none;">'+(dog.addr||(dog.postcode||''))+'</a></span></div>':'')+ir('Postcode',dog.postcode)+ir('Emergency name',dog.emergName)+(dog.emergPhone?'<div class="irow"><span class="ikey">Emergency phone</span><span class="ival">'+waLink(dog.emergPhone)+'</span></div>':'')+ir('Emergency relationship',dog.emergRel)+ir('Emergency address',dog.emergAddr)+ir('Emergency email',dog.emergEmail)+((!dog.emergName&&!dog.emergPhone&&dog.emergency)?ir('Emergency (old)',dog.emergency):'')+ir('Vet',dog.vet)+ir('Insurance',dog.ins)+(dog.insUrl?'<div class="irow"><span class="ikey">Insurance document</span><span class="ival"><a href="'+gdriveDirect(dog.insUrl)+'" target="_blank" style="color:var(--bl);text-decoration:none;">View document 📄</a></span></div>':'')+ir('Meet &amp; greet',fmtDateFull(dog.meetgreet))+ir('Referred by',dog.referral)+ir('Referral notes',dog.refNotes)+'</div>'+
     '<div class="psec" style="--sc:var(--gr3);"><div class="psec-h"><span class="psec-ic">🆔</span>Identifiers</div>'+ir('Customer ID',dog.cid)+ir('Microchip',dog.chip)+'</div>';
 }
 async function filtHist(type,btn){
@@ -1331,7 +1442,7 @@ async function filtHist(type,btn){
     flt.slice(0,100).forEach(({tab,row,ri,h={}})=>{
       const g=col=>row[h[col]!==undefined?h[col]:-1]||'';
       if(tab==='MISSING'){const item=document.createElement('div');item.className='hi';item.innerHTML='<div class="hi-h"><span class="hi-d">'+fmtDate(row[2])+'</span><span class="htype htmiss">Missing</span></div><div class="hsum" style="color:var(--or);font-style:italic;">No log recorded for this booking day</div><div class="hi-acts"><button class="ebtn" style="background:var(--or);color:#fff;border-color:var(--or);">+ Add Log</button></div>';item.querySelector('.ebtn').onclick=()=>openAddPastLog(row[2]);list.appendChild(item);return;}
-      const lbl={};lbl[TABS.DAILY]='Daily';lbl[TABS.HEALTH]='Health';lbl[TABS.FIGHT]='Fight';lbl[TABS.TRANSPORT]='Transport';lbl[TABS.TRIAL]='Trial';lbl[TABS.ACTLOG]='Activity';
+      const lbl={};lbl[TABS.DAILY]='Daily';lbl[TABS.HEALTH]='Health';lbl[TABS.FIGHT]='Fight';lbl[TABS.TRANSPORT]='Transport';lbl[TABS.TRIAL]='Compat';lbl[TABS.ACTLOG]='Activity';
       const cls={};cls[TABS.DAILY]='htd';cls[TABS.HEALTH]='hth';cls[TABS.FIGHT]='hti';cls[TABS.TRANSPORT]='hti';cls[TABS.TRIAL]='hti';cls[TABS.ACTLOG]='hta';
       const iP=row.includes('Private');
       let summary='';
@@ -1346,7 +1457,7 @@ async function filtHist(type,btn){
       else if(tab===TABS.HEALTH)summary=(g('Issue')||'-')+' '+(g('Category')||'');
       else if(tab===TABS.FIGHT)summary='Fight: '+(g('Issue')||'-')+((g('OtherDogs')||'').trim()?' · with '+_otherPartyLine(g('CustomerID'),g('DogName'),g('OtherDogs')):'');
       else if(tab===TABS.TRANSPORT){const trn=g('Transporter');const jtype=g('JourneyType');const time=g('Time');const from=g('From');const to=g('To');const route=(from||to)?(from||'?')+' → '+(to||'?'):'';summary=[trn,jtype,time,route].filter(Boolean).join(' · ');}
-      else if(tab===TABS.TRIAL)summary='Mixed with: '+_otherPartyLine(g('CustomerID'),g('DogName'),g('MixedWith'))+' — '+(g('Suitable')||'-');
+      else if(tab===TABS.TRIAL)summary='Mixed with: '+_otherPartyLine(g('CustomerID'),g('DogName'),g('MixedWith'))+' — '+(g('Suitable')||g('Good')||'-');
       else if(tab===TABS.ACTLOG)summary=(g('ActivityTitle')||'-')+(g('DurationMins')?' - '+g('DurationMins')+' mins':'')+(g('Staff')?' - '+g('Staff'):'');
       const item=document.createElement('div');item.className='hi';
       item.innerHTML='<div class="hi-h"><span class="hi-d">'+(row[2]||'-')+'</span><span class="htype '+(cls[tab]||'htd')+'">'+(lbl[tab]||tab)+'</span>'+(iP?'<span class="ptag">Private</span>':'')+'</div><div class="hsum">'+summary+'</div><div class="hi-acts"><button class="ebtn">Edit</button></div>';
@@ -1364,7 +1475,7 @@ function buildEditFlds(tab,date,lr,ri,h={}){
   else if(tab===TABS.HEALTH){flds='<div class="fr"><div class="f"><label>Date</label><input class="fi" id="ef_date" value="'+date+'"></div><div class="f"><label>Category</label><input class="fi" id="ef_cat" value="'+g('Category')+'"></div></div><div class="f"><label>Issue</label><input class="fi" id="ef_issue" value="'+g('Issue')+'"></div><div class="f"><label>Description</label><textarea class="fta" id="ef_desc">'+g('Description')+'</textarea></div><div class="f"><label>Next steps</label><input class="fi" id="ef_next" value="'+g('NextStep')+'"></div><label style="display:flex;align-items:center;gap:5px;font-size:9px;cursor:pointer;margin-bottom:8px;"><input type="checkbox" id="ef_priv" '+(g('Private')==='Private'?'checked':'')+'>Private</label>';fn="doEdit('"+ri+"','"+tab+"','health')";}
   else if(tab===TABS.FIGHT){flds='<div class="fr"><div class="f"><label>Date</label><input class="fi" id="ef_date" value="'+date+'"></div><div class="f"><label>Time</label><input class="fi" type="time" id="ef_time" value="'+g('Time')+'"></div></div><div class="f"><label>What happened</label><textarea class="fta" id="ef_issue">'+g('Issue')+'</textarea></div><div class="f"><label>Prevention</label><input class="fi" id="ef_prev" value="'+g('Prevention')+'"></div><label style="display:flex;align-items:center;gap:5px;font-size:9px;cursor:pointer;margin-bottom:8px;"><input type="checkbox" id="ef_priv" '+(g('Private')==='Private'?'checked':'')+'>Private</label>';fn="doEdit('"+ri+"','"+tab+"','fight')";}
   else if(tab===TABS.TRANSPORT){const jtypeVal=g('JourneyType');const jtypeOpts=['Drop-off','Pick-up','Both'].map(o=>'<option'+(o===jtypeVal?' selected':'')+'>'+o+'</option>').join('');flds='<div class="fr"><div class="f"><label>Date</label><input class="fi" id="ef_date" value="'+date+'"></div><div class="f"><label>Transporter</label><input class="fi" id="ef_trn" value="'+g('Transporter')+'"></div></div><div class="fr"><div class="f"><label>Vehicle</label><input class="fi" id="ef_trv" value="'+g('Vehicle')+'"></div><div class="f"><label>Plate</label><input class="fi" id="ef_plate" value="'+g('Plate')+'"></div></div><div class="fr"><div class="f"><label>Journey type</label><select class="fs" id="ef_jtype">'+jtypeOpts+'</select></div><div class="f"><label>Time</label><input class="fi" type="time" id="ef_ttime" value="'+g('Time')+'"></div></div><div class="fr"><div class="f"><label>From</label><input class="fi" id="ef_from" value="'+g('From')+'" placeholder="Pickup location"></div><div class="f"><label>To</label><input class="fi" id="ef_to" value="'+g('To')+'" placeholder="Drop-off location"></div></div><div class="f"><label>Notes</label><input class="fi" id="ef_notes" value="'+g('Notes')+'"></div><label style="display:flex;align-items:center;gap:5px;font-size:9px;cursor:pointer;margin-bottom:8px;"><input type="checkbox" id="ef_priv" '+(g('Private')==='Private'?'checked':'')+'>Private</label>';fn="doEdit('"+ri+"','"+tab+"','transport')";}
-  else if(tab===TABS.TRIAL){const suitVal=g('Suitable');const _opts=(suitVal&&!COMPAT_OPTS.includes(suitVal))?COMPAT_OPTS.concat([suitVal]):COMPAT_OPTS;const suitOpts=_opts.map(o=>'<option'+(o===suitVal?' selected':'')+'>'+o+'</option>').join('');flds='<div class="fr"><div class="f"><label>Date</label><input class="fi" id="ef_date" value="'+date+'"></div><div class="f"><label>How did they get on?</label><select class="fs" id="ef_suit">'+suitOpts+'</select></div></div><div class="f"><label>Observations</label><textarea class="fta" id="ef_obs">'+g('Observations')+'</textarea></div><label style="display:flex;align-items:center;gap:5px;font-size:9px;cursor:pointer;margin-bottom:8px;"><input type="checkbox" id="ef_priv" '+(g('Private')==='Private'?'checked':'')+'>Private</label>';fn="doEdit('"+ri+"','"+tab+"','trial')";}
+  else if(tab===TABS.TRIAL){const suitVal=g('Suitable')||g('Good');const _opts=(suitVal&&!COMPAT_OPTS.includes(suitVal))?COMPAT_OPTS.concat([suitVal]):COMPAT_OPTS;const suitOpts=_opts.map(o=>'<option'+(o===suitVal?' selected':'')+'>'+o+'</option>').join('');flds='<div class="fr"><div class="f"><label>Date</label><input class="fi" id="ef_date" value="'+date+'"></div><div class="f"><label>How did they get on?</label><select class="fs" id="ef_suit">'+suitOpts+'</select></div></div><div class="f"><label>Observations</label><textarea class="fta" id="ef_obs">'+g('Observations')+'</textarea></div><label style="display:flex;align-items:center;gap:5px;font-size:9px;cursor:pointer;margin-bottom:8px;"><input type="checkbox" id="ef_priv" '+(g('Private')==='Private'?'checked':'')+'>Private</label>';fn="doEdit('"+ri+"','"+tab+"','trial')";}
   else if(tab===TABS.ACTLOG){flds='<div class="fr"><div class="f"><label>Date</label><input class="fi" id="ef_date" value="'+date+'"></div><div class="f"><label>Duration (mins)</label><input class="fi" id="ef_dur" value="'+g('DurationMins')+'"></div></div><div class="f"><label>Notes</label><input class="fi" id="ef_notes" value="'+g('Notes')+'"></div>';fn="doEdit('"+ri+"','"+tab+"','actlog')";}
   return info+flds+'<div class="srow"><button class="sbtn2" onclick="'+fn+'">Save Changes</button><span class="smsg" id="editStatus"></span></div>';
 }
@@ -1374,7 +1485,7 @@ async function doEdit(riStr,tabStr,type){
   else if(type==='health')vals=rowFromMap(healthHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Owner:curDog.owner||'',Issue:gv('ef_issue'),Category:gv('ef_cat'),Location:'',Importance:'',Description:gv('ef_desc'),RootCause:'',NextStep:gv('ef_next'),Private:priv},TABS.HEALTH.h);
   else if(type==='fight')vals=rowFromMap(fightHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Time:gv('ef_time'),Owner:curDog.owner||'',OtherDogs:'',Issue:gv('ef_issue'),Importance:'',Injuries:'',Treatment:'',Prevention:gv('ef_prev'),Private:priv},TABS.FIGHT.h);
   else if(type==='transport')vals=rowFromMap(transportHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Transporter:gv('ef_trn'),Vehicle:gv('ef_trv'),Plate:gv('ef_plate'),JourneyType:gv('ef_jtype'),Time:gv('ef_ttime'),Notes:gv('ef_notes'),Private:priv,From:gv('ef_from'),To:gv('ef_to')},TABS.TRANSPORT.h);
-  else if(type==='trial')vals=rowFromMap(trialHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,MixedWith:'',Observations:gv('ef_obs'),Suitable:gv('ef_suit'),Private:priv},TABS.TRIAL.h);
+  else if(type==='trial')vals=rowFromMap(trialHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,MixedWith:'',Observations:gv('ef_obs'),Suitable:gv('ef_suit'),Good:gv('ef_suit'),Private:priv},TABS.TRIAL.h);
   else if(type==='actlog')vals=rowFromMap(actlogHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Activity:'',Staff:'',Duration:gv('ef_dur'),Notes:gv('ef_notes')},TABS.ACTLOG.h);
   st.textContent='Saving...';const tm={daily:TABS.DAILY,health:TABS.HEALTH,fight:TABS.FIGHT,transport:TABS.TRANSPORT,trial:TABS.TRIAL,actlog:TABS.ACTLOG};
   try{await updateRow(tm[type]||tabStr,parseInt(riStr),vals);histCache={};st.textContent='Updated!';st.className='smsg ok';setTimeout(()=>document.getElementById('editModal').classList.remove('open'),1600);}
@@ -1461,7 +1572,7 @@ async function doAdd(type){
   if(type==='health')vals=rowFromMap(healthHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Owner:curDog.owner||'',Issue:gv('ef_issue'),Category:gv('ef_cat'),Location:'',Importance:'',Description:gv('ef_desc'),RootCause:'',NextStep:gv('ef_next'),Private:priv},TABS.HEALTH.h);
   else if(type==='fight')vals=rowFromMap(fightHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Time:gv('ef_time'),Owner:curDog.owner||'',OtherDogs:'',Issue:gv('ef_issue'),Importance:'',Injuries:'',Treatment:'',Prevention:gv('ef_prev'),Private:priv},TABS.FIGHT.h);
   else if(type==='transport')vals=rowFromMap(transportHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,Transporter:gv('ef_trn'),Vehicle:gv('ef_trv'),Plate:gv('ef_plate'),JourneyType:gv('ef_jtype'),Time:gv('ef_ttime'),Notes:gv('ef_notes'),Private:priv,From:gv('ef_from'),To:gv('ef_to')},TABS.TRANSPORT.h);
-  else if(type==='trial')vals=rowFromMap(trialHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,MixedWith:gv('ef_mixed'),Observations:gv('ef_obs'),Suitable:gv('ef_suit'),Private:priv},TABS.TRIAL.h);
+  else if(type==='trial')vals=rowFromMap(trialHdrRow,{CustomerID:curDog.cid,DogName:curDog.name,Date:date,MixedWith:gv('ef_mixed'),Observations:gv('ef_obs'),Suitable:gv('ef_suit'),Good:gv('ef_suit'),Private:priv},TABS.TRIAL.h);
   else{st.textContent='Unknown type';st.className='smsg err';return;}
   try{await appendRow(tm[type],vals);histCache={};st.textContent='Added!';st.className='smsg ok';setTimeout(()=>{document.getElementById('editModal').classList.remove('open');if(curDog)filtHist(document.querySelector('.hfb.active')?.dataset?.type||'all');},1600);}
   catch(e){st.textContent=e.message;st.className='smsg err';}
@@ -1564,7 +1675,7 @@ function useCustomEmoji(){
   if(!v){alert('Type an emoji first');return;}
   selectEmoji(v);
 }
-function dogToFieldMap(d){return{CustomerID:d.cid,Name:d.name,DogName:d.name,Breed:d.breed,Gender:d.gender,Birthday:d.birthday,BirthdayType:d.bdayType,Weight:d.weight,Neutered:d.neut,GenderStatus:d.genderStatus||'',Motivation:d.motivation||'',ChipID:d.chip,Rescue:d.rescue,Nervous:d.nervous,SepAnxiety:d.anxiety,DogFriends:d.dogfriends,FoodType:d.food,FoodMeasure:d.foodMeasure,DietNotes:d.dietNotes,Allergies:d.allerg,Medical:d.med,MedSchedule:d.medSchedule,Fears:d.fears,Untouchable:d.notouch,Vaccination:d.vacc,Flea:d.flea,Behaviour:d.behav,WalkSchedule:d.walk,CarSeat:d.car,SleepLocation:d.sleep,EscapeAttempts:d.escape,ToiletTrained:d.toilet,AloneHours:d.alone,TrainingCommands:d.commands,PrevSitters:d.sitters,UpdateFrequency:d.updates,Relationships:d.rel,AdditionalNotes:d.notes,Owner1:d.owner,Phone1:sheetPhone(d.phone),Owner2:d.owner2||'',Phone2:sheetPhone(d.phone2),Owner3:d.owner3||'',Phone3:sheetPhone(d.phone3),Address:d.addr,Postcode:d.postcode,Emergency:sheetPhone(d.emergency),Vet:d.vet,Insurance:d.ins,MeetGreetDate:d.meetgreet,Referral:d.referral,ReferralNotes:d.refNotes,Service:d.svc,Status:d.status,Remarks:d.remarks,Jogging:d.jog||'',VaccinationURL:d.vaccUrl||'',PhotoURL:d.photoUrl||'',Barking:d.barking||'',Sociability:d.socia||'',RemarkAtHome:d.rmHome||'',RemarkOutdoor:d.rmOut||'',RemarkIndoor:d.rmIn||'',RemarkSleeping:d.rmSleep||'',RemarkFood:d.rmFood||'',RemarkWithDogs:d.rmDogs||'',InsuranceURL:d.insUrl||'',EmergencyName:d.emergName||'',EmergencyPhone:sheetPhone(d.emergPhone),EmergencyRelationship:d.emergRel||''};}
+function dogToFieldMap(d){return{CustomerID:d.cid,Name:d.name,DogName:d.name,Breed:d.breed,Gender:d.gender,Birthday:d.birthday,BirthdayType:d.bdayType,Weight:d.weight,Neutered:d.neut,GenderStatus:d.genderStatus||'',Motivation:d.motivation||'',ChipID:d.chip,Rescue:d.rescue,Nervous:d.nervous,SepAnxiety:d.anxiety,DogFriends:d.dogfriends,FoodType:d.food,FoodMeasure:d.foodMeasure,DietNotes:d.dietNotes,Allergies:d.allerg,Medical:d.med,MedSchedule:d.medSchedule,Fears:d.fears,Untouchable:d.notouch,Vaccination:d.vacc,Flea:d.flea,Behaviour:d.behav,WalkSchedule:d.walk,CarSeat:d.car,SleepLocation:d.sleep,EscapeAttempts:d.escape,ToiletTrained:d.toilet,AloneHours:d.alone,TrainingCommands:d.commands,PrevSitters:d.sitters,UpdateFrequency:d.updates,Relationships:d.rel,AdditionalNotes:d.notes,Owner1:d.owner,Phone1:sheetPhone(d.phone),Owner2:d.owner2||'',Phone2:sheetPhone(d.phone2),Owner3:d.owner3||'',Phone3:sheetPhone(d.phone3),Address:d.addr,Postcode:d.postcode,Emergency:sheetPhone(d.emergency),Vet:d.vet,Insurance:d.ins,MeetGreetDate:d.meetgreet,Referral:d.referral,ReferralNotes:d.refNotes,Service:d.svc,Status:d.status,Remarks:d.remarks,Jogging:d.jog||'',VaccinationURL:d.vaccUrl||'',PhotoURL:d.photoUrl||'',Barking:d.barking||'',Sociability:d.socia||'',RemarkAtHome:d.rmHome||'',RemarkOutdoor:d.rmOut||'',RemarkIndoor:d.rmIn||'',RemarkSleeping:d.rmSleep||'',RemarkFood:d.rmFood||'',RemarkWithDogs:d.rmDogs||'',InsuranceURL:d.insUrl||'',EmergencyName:d.emergName||'',EmergencyPhone:sheetPhone(d.emergPhone),EmergencyRelationship:d.emergRel||'',WatchList:d.watchList||'',WatchNote:d.watchNote||'',Email:d.email||'',EmergencyAddress:d.emergAddr||'',EmergencyEmail:d.emergEmail||''};}
 function mapDogToRow(d){return rowFromMap(dogsHdrRow,dogToFieldMap(d),TABS.DOGS.h);}
 function openEditProf(){
   if(!curDog)return;const d=curDog;
@@ -1892,6 +2003,39 @@ function getRates(){return JSON.parse(localStorage.getItem('tcl_rates')||JSON.st
 // Auto-fill the read-only holiday-rate fields from their base rate × 1.15 (rounded). Called on load + base-rate edit.
 function recalcHolFields(){const set=(id,base)=>{const el=document.getElementById(id),b=document.getElementById(base);if(el&&b)el.value=holRate(parseFloat(b.value)||0);};set('r_board_hol','r_board_std');set('r_board_addh','r_board_add');set('r_day_hol','r_day_std');}
 function getHolRanges(){return JSON.parse(localStorage.getItem('tcl_hol_ranges')||JSON.stringify(DEFAULT_RANGES));}
+// (#80) Loyalty / price config — stored in Rates (row 'tcl_loyalty', shared) + mirrored to localStorage. All OFF by default. Dog-level, Jan–Dec.
+function getLoyalty(){try{const c=JSON.parse(localStorage.getItem('tcl_loyalty')||'{}');return{free:!!c.free,freeN:parseInt(c.freeN)||6,dc:!!c.dc,dcN:parseInt(c.dcN)||6,lock:!!c.lock,lockM:parseInt(c.lockM)||12,disc:!!c.disc,discP:parseFloat(c.discP)||0};}catch(e){return{free:false,freeN:6,dc:false,dcN:6,lock:false,lockM:12,disc:false,discP:0};}}
+function loadLoyaltyUI(){const c=getLoyalty();const s=(id,v)=>{const el=document.getElementById(id);if(el){if(el.type==='checkbox')el.checked=v;else el.value=v;}};s('loy_free',c.free);s('loy_free_n',c.freeN);s('loy_dc',c.dc);s('loy_dc_n',c.dcN);s('loy_lock',c.lock);s('loy_lock_m',c.lockM);s('loy_disc',c.disc);s('loy_disc_p',c.discP);}
+async function saveLoyalty(){
+  const g=id=>document.getElementById(id);
+  const c={free:g('loy_free').checked,freeN:parseInt(g('loy_free_n').value)||6,dc:g('loy_dc').checked,dcN:parseInt(g('loy_dc_n').value)||6,lock:g('loy_lock').checked,lockM:parseInt(g('loy_lock_m').value)||12,disc:g('loy_disc').checked,discP:parseFloat(g('loy_disc_p').value)||0};
+  localStorage.setItem('tcl_loyalty',JSON.stringify(c));
+  const st=document.getElementById('loyStatus');if(st){st.textContent='Saved';setTimeout(()=>st.textContent='',1500);}
+  if(curDog)buildLoyalty(curDog);
+  try{const rows=await readSheet(TABS.RATES,'A2:C').catch(()=>[]);const idx=rows.findIndex(r=>r[0]==='tcl_loyalty');const row=['tcl_loyalty',JSON.stringify(c),new Date().toISOString()];if(idx>=0)await updateRow(TABS.RATES,idx+2,row);else await appendRow(TABS.RATES,row);}catch(e){}
+}
+// Per-dog loyalty status for the CURRENT calendar year (Jan–Dec), direct (non-Rover) settled Boarding/Day Care only.
+function loyaltyInfo(cid){
+  const c=getLoyalty();if(!cid)return{cfg:c,free:null,dc:null};
+  const yr=String(new Date().getFullYear());const settled=['Booked','Prepaid','Fully Paid','Credit','Completed'];
+  let nights=0,days=0,freeUsed=0;
+  bookings.forEach(b=>{if(b.customerId!==cid)return;if((b.ch||'TCL')==='Rover')return;if(!settled.includes(b.status))return;if(!(b.sd||'').startsWith(yr))return;
+    if(/loyalty free/i.test(b.discNotes||''))freeUsed++;
+    if(b.svc==='Boarding')nights+=stayNightsHrs(b.sd,b.st,b.ed,b.et).nights;else if(/day ?care/i.test(b.svc||''))days+=1;});
+  const mk=(on,per,count)=>{if(!on||per<1)return null;const earned=Math.floor(count/per);const avail=Math.max(0,earned-freeUsed);const toGo=per-(count%per);return{count,per,earned,used:freeUsed,avail,toGo};};
+  return{cfg:c,year:yr,free:mk(c.free,c.freeN,nights),dc:mk(c.dc,c.dcN,days)};
+}
+function buildLoyalty(dog){
+  const el=document.getElementById('profLoyalty');if(!el)return;
+  if(!dog||!dog.cid){el.innerHTML='';return;}
+  const li=loyaltyInfo(dog.cid);const parts=[];
+  const line=(label,x)=>{if(!x)return'';if(x.avail>0)return'<b style="color:var(--gn);">🎁 '+x.avail+' free '+label+(x.avail>1?'s':'')+' available!</b>';return'🎁 '+x.count+'/'+x.per+' '+label+'s this year — '+x.toGo+' to a free '+label;};
+  const f=line('night',li.free),d=line('day',li.dc);if(f)parts.push(f);if(d)parts.push(d);
+  if(li.cfg.lock)parts.push('🔒 Price-lock on (returning within '+li.cfg.lockM+'mo keep last year’s rate)');
+  if(li.cfg.disc)parts.push('🏷️ '+li.cfg.discP+'% past-customer discount on');
+  if(!parts.length){el.innerHTML='';return;}
+  el.innerHTML='<div style="background:#F0FDF4;border:1px solid var(--gn);border-radius:8px;padding:9px 13px;margin-bottom:10px;font-size:12px;color:var(--gr);line-height:1.6;">'+parts.join('<br>')+'</div>';
+}
 // Current T&C version (18) — stored in the Rates sheet (row 'tcl_tc_version') so all devices share it.
 function getTCVersion(){return localStorage.getItem('tcl_tc_version')||'';}
 async function setTCVersion(){const v=(document.getElementById('tc_version_input')?.value||'').trim();localStorage.setItem('tcl_tc_version',v);const st=document.getElementById('consentStatus');if(st){st.textContent='Current T&C version set to '+(v||'(blank)');st.className='smsg ok';setTimeout(()=>st.className='smsg',2500);}
@@ -1905,6 +2049,7 @@ async function syncSettingsFromSheet(){
     const hr=rows.find(r=>r[0]==='tcl_hol_ranges');if(hr&&hr[1])localStorage.setItem('tcl_hol_ranges',hr[1]);
     const tv=rows.find(r=>r[0]==='tcl_tc_version');if(tv)localStorage.setItem('tcl_tc_version',tv[1]||'');
     const cr=rows.find(r=>r[0]==='tcl_calid');if(cr)localStorage.setItem('tcl_calid',cr[1]||'');
+    const ly=rows.find(r=>r[0]==='tcl_loyalty');if(ly&&ly[1])localStorage.setItem('tcl_loyalty',ly[1]);
   }catch(e){}
 }
 async function saveHolRangesToSheet(ranges){
@@ -2164,7 +2309,7 @@ async function renderBkLogs(){
     scan(hl,'Health','#DC2626',g=>[g('Category'),g('Issue'),g('Description'),g('NextStep')].filter(Boolean).join(' · '));
     scan(ft,'Fight','#DC2626',g=>[g('OtherDogs')?'with '+g('OtherDogs'):'',g('Issue'),g('Injuries')?'injuries: '+g('Injuries'):'',g('Prevention')].filter(Boolean).join(' · '));
     scan(tr,'Transport','#F59E0B',g=>[g('JourneyType'),g('From')&&g('To')?g('From')+'→'+g('To'):'',g('Transporter'),g('Notes')].filter(Boolean).join(' · '));
-    scan(trl,'Trial','#16A34A',g=>['mixed with '+g('MixedWith'),g('Suitable'),g('Observations')].filter(Boolean).join(' · '));
+    scan(trl,'Compatibility','#16A34A',g=>['mixed with '+g('MixedWith'),(g('Suitable')||g('Good')),g('Observations')].filter(Boolean).join(' · '));
     rows.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     if(!rows.length){el.innerHTML='<div class="hload">No logs recorded for this booking\'s dates yet.</div>';return;}
     el.innerHTML=rows.map(r=>'<div style="border-left:3px solid '+r.col+';background:var(--gr5);border-radius:6px;padding:6px 9px;margin-bottom:5px;"><div style="display:flex;justify-content:space-between;gap:8px;"><span style="font-size:9px;font-weight:800;color:'+r.col+';text-transform:uppercase;">'+r.type+'</span><span style="font-size:9px;color:var(--gr2);">'+fmtDate(r.date)+'</span></div><div style="font-size:10px;color:var(--gr);margin-top:1px;">'+r.txt.replace(/</g,'&lt;')+'</div></div>').join('');
@@ -2224,6 +2369,11 @@ function wfStepValue(bk,key){
   if(key==='review')return sv.review==='done'||sv.review==='na';
   // Final-payment reminder is auto-satisfied once the booking is settled — no balance left to chase.
   if(key==='finalpay'){if(sv.finalpay)return true;return['Fully Paid','Credit','Completed'].includes(bk.status);}
+  // (#40 Stage 2) early-journey steps auto-satisfy from existing data so they don't need re-ticking
+  if(key==='prepaid'){if(sv.prepaid)return true;return (bk.prepay||0)>0||['Prepaid','Fully Paid','Credit','Completed'].includes(bk.status);}
+  if(key==='meetGreet'){if(sv.meetGreet)return true;const d=_dogByCid(bk.customerId);return !!(d&&d.meetgreet);}
+  if(key==='quoteSent'){if(sv.quoteSent)return true;return['Quoted','Booked','Prepaid','Fully Paid','Credit','Completed'].includes(bk.status);}
+  if(key==='trialReady'){if(sv.trialReady)return true;return !needsTrialNight(bk);}// done when not needed, trial already exists, or manually ticked
   return !!sv[key];
 }
 function wfCompletion(bk){
@@ -2264,18 +2414,20 @@ function renderWfChecklist(){
   const autoLogsVal=wfAutoLogs(bk);if(autoLogsVal===true&&!bk.wf?.dailyLogs)persistAutoWf(bk,'dailyLogs').catch(()=>{});
   const autoCompatVal=wfAutoCompat(bk);if(autoCompatVal===true&&!bk.wf?.compat)persistAutoWf(bk,'compat').catch(()=>{});
   const comp=wfCompletion(bk);const pct=comp.total?Math.round(comp.done/comp.total*100):0;
-  let html='<div style="margin-bottom:11px;"><div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;margin-bottom:4px;"><span>'+comp.done+' / '+comp.total+' done</span><span style="color:'+(comp.allDone?'var(--gn)':'var(--gr3)')+';">'+pct+'%'+(comp.allDone?' ✅':'')+'</span></div><div style="height:7px;background:var(--gr4);border-radius:4px;overflow:hidden;"><div style="height:100%;width:'+pct+'%;background:'+(comp.allDone?'var(--gn)':'var(--or)')+';transition:width .2s;"></div></div></div>';
+  const _nx=WF_STEPS.find(s=>!wfStepValue(bk,s.k));
+  let html=(_nx?'<div style="background:var(--bll);border:1px solid var(--bl);border-radius:8px;padding:8px 11px;margin-bottom:9px;font-size:11px;color:var(--bl);font-weight:800;">▶ Next: '+_nx.l+'</div>':'<div style="background:var(--gnl);border:1px solid var(--gn);border-radius:8px;padding:8px 11px;margin-bottom:9px;font-size:11px;color:var(--gn);font-weight:800;">✅ All steps done — this order is complete</div>');
+  html+='<div style="margin-bottom:11px;"><div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;margin-bottom:4px;"><span>'+comp.done+' / '+comp.total+' done</span><span style="color:'+(comp.allDone?'var(--gn)':'var(--gr3)')+';">'+pct+'%'+(comp.allDone?' ✅':'')+'</span></div><div style="height:7px;background:var(--gr4);border-radius:4px;overflow:hidden;"><div style="height:100%;width:'+pct+'%;background:'+(comp.allDone?'var(--gn)':'var(--or)')+';transition:width .2s;"></div></div></div>';
   ['before','during','after'].forEach(g=>{
     const steps=WF_STEPS.filter(s=>s.g===g);if(!steps.length)return;
     let grp='';
     steps.forEach(s=>{
       const v=wfStepValue(bk,s.k);
       if(!_wfShowAll&&v)return;// (60) completed tasks hidden by default
-      const isAuto=(s.k==='dailyLogs'||s.k==='compat'||s.k==='finalpay')&&(bk.wf?.[s.k]===undefined||bk.wf?.[s.k]==='');
+      const isAuto=(s.k==='dailyLogs'||s.k==='compat'||s.k==='finalpay'||s.k==='prepaid'||s.k==='meetGreet'||s.k==='quoteSent')&&(bk.wf?.[s.k]===undefined||bk.wf?.[s.k]==='');
       const autoTag=(isAuto&&v)?' <span style="font-size:8px;color:var(--gr3);">(auto)</span>':'';
       grp+='<div onclick="toggleWfStep(\''+eid+'\',\''+s.k+'\','+(!v)+')" style="display:flex;align-items:center;gap:9px;padding:9px 11px;margin-bottom:5px;border-radius:var(--r);border:1.5px solid '+(v?'var(--gn)':'var(--gr4)')+';background:'+(v?'var(--gnl)':'var(--wh)')+';cursor:pointer;">'+
         '<span style="width:21px;height:21px;border-radius:6px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;background:'+(v?'var(--gn)':'var(--wh)')+';color:#fff;border:1.5px solid '+(v?'var(--gn)':'var(--gr3)')+';">'+(v?'✓':'')+'</span>'+
-        '<span style="font-size:11px;flex:1;'+(v?'color:var(--gr2);text-decoration:line-through;':'color:var(--gr);font-weight:600;')+'">'+s.l+autoTag+'</span></div>';
+        '<span style="font-size:11px;flex:1;'+(v?'color:var(--gr2);text-decoration:line-through;':'color:var(--gr);font-weight:600;')+'">'+s.l+autoTag+'</span>'+(WF_MSG[s.k]?'<button onclick="event.stopPropagation();copyBkMsg(\''+eid+'\',\''+WF_MSG[s.k]+'\')" style="flex-shrink:0;background:var(--or);color:#fff;border:none;border-radius:7px;padding:5px 9px;font-size:10px;font-weight:700;cursor:pointer;font-family:var(--fb);">✉️ Copy</button>':'')+(s.k==='trialReady'&&needsTrialNight(bk)?'<button onclick="event.stopPropagation();createTrialNight(\''+eid+'\')" style="flex-shrink:0;background:#7C3AED;color:#fff;border:none;border-radius:7px;padding:5px 9px;font-size:10px;font-weight:700;cursor:pointer;font-family:var(--fb);">🌙 Create</button>':'')+'</div>';
       if(s.k==='review'&&(_wfShowAll||!v))grp+='<label style="display:flex;align-items:center;gap:6px;font-size:10px;cursor:pointer;margin:-2px 0 7px 32px;color:var(--gr2);" onclick="event.stopPropagation()"><input type="checkbox" '+(bk.wf?.review==='na'?'checked':'')+' onchange="setWfReviewNA(\''+eid+'\',this.checked)"> No review needed</label>';
     });
     if(grp)html+='<div style="font-size:9px;font-weight:800;color:var(--gr2);text-transform:uppercase;letter-spacing:.3px;margin:11px 0 5px;">'+(WF_GRP[g]||g)+'</div>'+grp;
@@ -2286,6 +2438,40 @@ function renderWfChecklist(){
 }
 let _wfShowAll=false;
 function toggleWfShowAll(){_wfShowAll=!_wfShowAll;renderWfChecklist();}
+// (#40 order-hub) Build the right message for a booking step, pre-filled with THAT booking's owner/dog/dates/amounts,
+// so the right message is one tap away on the order — no detour to Quote/Templates.
+const WF_MSG={quoteSent:'quote',meetGreet:'meetgreet',prepaid:'book',docsReq:'docsReq',finalpay:'final',dropoff:'dropoff',pickup:'pickup',reviewReq:'reviewReq'};
+function bkMsg(bk,kind){
+  if(!bk)return'';
+  const d=_dogByCid(bk.customerId)||allDogs.find(x=>(x.name||'')===(bk.dog||''))||{};
+  const owner=d.owner||'there';const dogNm=bk.dog||d.name||'your dog';const t=getTpls();
+  const total=bk.rev||0,prepay=bk.prepay||0,balance=Math.max(0,total-prepay);
+  const svcLine=svcDisplay(bk.svc||'')+': '+fmtDateFull(bk.sd)+((bk.ed&&bk.ed!==bk.sd)?' - '+fmtDateFull(bk.ed):'');
+  const base=Object.assign({ownerName:owner,dog_owner:owner,owner_name:owner,dogs:dogNm,dogs_name:dogNm,dog_name:dogNm,
+    service:svcLine,discount:'',total:fmtGBP(total),prepayAmt:fmtGBP(prepay),finalAmt:fmtGBP(balance),
+    payRef:(t.payRefPfx||'KCHEUNG'),payLink:(t.payLink||''),DateTime:'',date_n_time:'',time:'',location:'',
+    month:bk.sd?new Date(bk.sd+'T12:00:00').toLocaleString('en-GB',{month:'long'}):''},_dogFactVars(d));
+  let tpl='';
+  if(kind==='quote'){tpl=paymentTpl('quote');try{base.rateBlock=genRateBlock();}catch(e){base.rateBlock='';}}
+  else if(kind==='final')tpl=paymentTpl('final');
+  else if(kind==='prepay')tpl=paymentTpl('prepay');
+  else if(kind==='book')tpl=paymentTpl('book');
+  else{
+    const nameMap={meetgreet:['Request a meet & greet','First touch meet & greet'],dropoff:['Arrival reminder'],pickup:['Departure reminder'],docsReq:['Request documents & info','Request full information'],reviewReq:['Request Google Business Review']};
+    const names=nameMap[kind]||[];const found=(msgTpls||[]).find(x=>names.includes(x.name)&&(x.content||'').trim());
+    tpl=found?found.content:'';
+    if(kind==='dropoff'){base.DateTime=fmtDateFull(bk.sd)+' '+(bk.st||'');base.time=bk.st||'';}
+    if(kind==='pickup'){base.DateTime=fmtDateFull(bk.ed)+' '+(bk.et||'');base.time=bk.et||'';}
+  }
+  if(!tpl)return'';
+  return fillQuoteVars(tpl,base).replace(/[—–]/g,'-').replace(/\n{3,}/g,'\n\n').trim();
+}
+function copyBkMsg(eid,kind){
+  const bk=bkByRef(eid,parseInt(document.getElementById('bm_ridx')?.value)||null);if(!bk)return;
+  const msg=bkMsg(bk,kind);
+  if(!msg){toast('No template set for this step — add one on the Templates page','warn');return;}
+  copyText(msg);toast('Message copied — paste into WhatsApp / Signal','ok');
+}
 // ==================== OVERLAP / COMPATIBILITY REMINDER (Trial-Log based) ====================
 function renderOverlapCheck(){
   const c=document.getElementById('bm_overlap');if(!c)return;
@@ -2341,11 +2527,14 @@ async function logCompatResult(dogRef,mixedLabel,result,notes,logDate,bookingSta
   const dogObj=_dogByCid(dogRef)||allDogs.find(d=>d.name===dogRef);if(!dogObj)return;// dogRef may be a CID or a name
   const otherNm=(_resolveParty(mixedLabel)||{}).name||mixedLabel;
   if(!confirm('Confirm: log '+dogObj.name+' + '+otherNm+' as "'+result+'"?'))return;// no accidental writes
+  // (#81) capture WHY for a bad result (e.g. owner declined to share) — it's saved in Observations and surfaces in the
+  // reference panel (breed/gender of bad matches), so a similar future request is flagged.
+  if(!notes&&_compatMeta(result).bad){const r=prompt('Reason / note (e.g. "owner declined to share", "bad past experience"):','');if(r&&r.trim())notes=r.trim();}
   const today=logDate||todayStr();
   const suitMap={'Friends':'Friends','Good':'Good','Ignore':'Ignore','Not Good':'Not Good','Fight':'Fight','Did not meet':'Did not meet'};
   const suitable=suitMap[result]||result;
   const obs=notes||(result==='Friends'?'Happy together':result==='Fight'?'Fought':result==='Did not meet'?'Did not meet':'');
-  const row=rowFromMap(trialHdrRow,{CustomerID:dogObj.cid,DogName:dogObj.name,Date:today,MixedWith:mixedLabel,Observations:obs,Suitable:suitable,Private:''},TABS.TRIAL.h);
+  const row=rowFromMap(trialHdrRow,{CustomerID:dogObj.cid,DogName:dogObj.name,Date:today,MixedWith:mixedLabel,Observations:obs,Suitable:suitable,Good:suitable,Private:''},TABS.TRIAL.h);
   // ONE record per unordered dog-pair per overlapping period — match in EITHER direction so we update, not duplicate.
   const otherCid=(mixedLabel||'').trim().split(/\s+/)[0]||'';
   const inPeriod=t=>(!bookingStart||t.date>=bookingStart)&&(!bookingEnd||t.date<=bookingEnd);
@@ -2359,7 +2548,7 @@ async function logCompatResult(dogRef,mixedLabel,result,notes,logDate,bookingSta
     renderOverlapCheck();renderWfChecklist();
     try{
       // keep the record's existing direction (its CustomerID/MixedWith); only change result/obs/date
-      const urow=rowFromMap(trialHdrRow,{CustomerID:existing.cid,DogName:_nm(existing.cid),Date:today,MixedWith:existing.mixedWith,Observations:obs,Suitable:suitable,Private:''},TABS.TRIAL.h);
+      const urow=rowFromMap(trialHdrRow,{CustomerID:existing.cid,DogName:_nm(existing.cid),Date:today,MixedWith:existing.mixedWith,Observations:obs,Suitable:suitable,Good:suitable,Private:''},TABS.TRIAL.h);
       await updateRow(TABS.TRIAL,existing.ri,urow);
       persist(dogObj.cid);persist(otherCid);
     }catch(e){
@@ -2590,7 +2779,7 @@ let _calNewRis=new Set();
 function _computeNewRis(){const first={};bookings.forEach(b=>{if(!CAL_ACTIVE.includes(b.status))return;const k=b.customerId||b.dog;if(!k)return;const sd=normDate(b.sd)||'';const c=first[k];if(!c||sd<c.sd||(sd===c.sd&&(b.ri||0)<c.ri))first[k]={sd,ri:b.ri||0};});_calNewRis=new Set(Object.values(first).map(f=>f.ri));}
 function openDogByCid(cid){if(!cid)return;const d=allDogs.find(x=>x.cid===cid);if(d){openProfile(d);showScreen('sc-profile');}}
 // New dogs = dark-orange name (returning dogs stay blue) — a colour cue that takes no extra width, so long names aren't truncated by a badge.
-function _dogChip(b){const isNew=_calNewRis.has(b.ri);const intact=isIntact(_dogByCid(b.customerId));return'<span class="cal-dog" onclick="event.stopPropagation();openDogByCid(\''+(b.customerId||'')+'\')"'+(isNew?' style="color:var(--cn);font-weight:700;"':'')+' title="'+(b.dog||'')+(isNew?' (new dog)':'')+(intact?' — INTACT (not neutered/spayed)':'')+'">'+_intactMark(b.customerId)+(b.dog||'')+'</span>';}
+function _dogChip(b){const isNew=_calNewRis.has(b.ri);const intact=isIntact(_dogByCid(b.customerId));return'<span class="cal-dog" onclick="event.stopPropagation();openDogByCid(\''+(b.customerId||'')+'\')"'+(isNew?' style="color:var(--cn);font-weight:700;"':'')+' title="'+(b.dog||'')+(isNew?' (new dog)':'')+(intact?' — INTACT (not neutered/spayed)':'')+'">'+_intactMark(b.customerId)+_watchMark(b.customerId)+(b.dog||'')+'</span>';}
 function setCalView(v){_calView=v;renderCalendar();}
 function calShift(dir){const d=new Date(_calAnchor+'T12:00:00');if(_calView==='month')d.setMonth(d.getMonth()+dir);else d.setDate(d.getDate()+dir*(_calView==='slots'?1:7));_calAnchor=d.toISOString().slice(0,10);_calSelDay='';renderCalendar();}
 function calToday(){_calAnchor=todayStr();_calSelDay='';renderCalendar();}
