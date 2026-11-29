@@ -124,6 +124,29 @@
     return {updatedRange:qTab(tab)+'!A'+row,changedCells:data.length,row};
   };
 
+  // ---------- v86 columns: make sure the sheet has them (appended at the right, never reordered) ----------
+  // v86 saves owner email, emergency address/email, the watch list and six new checklist steps. If a sheet does not
+  // have those headers yet, their values would be dropped, so after each Sync any missing header is added at the end.
+  const V86_COLS={Dogs:['Email','EmergencyAddress','EmergencyEmail','WatchList','WatchNote'],
+    Bookings:['WF_QuoteSent','WF_MeetGreet','WF_OverlapApproval','WF_Trial','WF_Prepay','WF_PhotosPosted','WF_Selfie']};
+  let ensuring=null;
+  async function ensureColumns(){
+    if(ensuring)return ensuring;
+    ensuring=(async()=>{
+      for(const [tab,hdr] of [[TABS.DOGS,typeof dogsHdrRow!=='undefined'?dogsHdrRow:null],[TABS.BK,typeof bkHdrRow!=='undefined'?bkHdrRow:null]]){
+        if(!hdr||!hdr.length)continue;const want=(V86_COLS[tab]||[]).filter(h=>!hdr.includes(h));if(!want.length)continue;
+        const fresh=await (readSheet.fresh||readSheet)(tab,'1:1').catch(()=>null);if(!fresh||!fresh[0])continue;
+        const fh=fresh[0].map(x=>String(x||'').trim());const data=[];
+        want.forEach(h=>{if(fh.includes(h))return;const j=fh.length;fh.push(h);data.push({range:qTab(tab)+'!'+colA1(j)+'1',values:[[h]]});});
+        if(data.length)await batchCells(tab,data);
+        hdr.length=0;fh.forEach(x=>hdr.push(x));// keep the app's header list exactly in step with the sheet
+      }
+    })().catch(e=>console.warn('Adding v86 columns failed:',e&&e.message)).finally(()=>{ensuring=null;});
+    return ensuring;
+  }
+  window.tlEnsureColumns=ensureColumns;
+  if(typeof window.refreshBoard==='function'){const _rb=window.refreshBoard;window.refreshBoard=function(){const r=_rb.apply(this,arguments);Promise.resolve(r).then(()=>ensureColumns());return r;};}
+
   // ---------- 3: deleting a booking clears the whole row, after checking it is the right one ----------
   const LOG_TABS=()=>[TABS.DAILY,TABS.HEALTH,TABS.FIGHT,TABS.TRANSPORT,TABS.TRIAL,TABS.ACTLOG];
   const staffName=()=>{try{return localStorage.getItem('tcl_me')||'';}catch(e){return '';}};

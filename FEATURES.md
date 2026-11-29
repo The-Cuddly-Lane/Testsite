@@ -80,3 +80,28 @@ Movement taken from the component wall; none of it changes data or what a button
 - Events show as coloured lines in the Month view, with up to 3 per day and "+n more" beyond that. The Hour (day) view lists them as well. Tapping one opens its details and a link to Google Calendar. All of this is view only.
 - Events the app itself put in Google Calendar (bookings, meet & greets) are left out, so nothing shows twice.
 - Each calendar costs one read request per month shown, refreshed every minute with auto-sync.
+
+## v86 merged into Testsite (Nov 2026)
+
+Every change in the v86 reference build (`v86/`, written up in `docs/`) is now part of the test site, merged into the Testsite code. All earlier Testsite work is kept: safe writes, navigation, the option A look, meet & greets, Google Calendar, auto-sync and motion.
+
+- **#40 order hub:** the booking Checklist holds the whole journey. It shows a ▶ Next cue, ✉️ Copy buttons that fill each message from the booking, and steps that tick themselves (prepay, meet & greet, quote).
+- **#66:** owner email plus emergency contact address and email, with a To-Do when any of them are missing.
+- **#67:** a new dog staying 3+ nights needs a trial night first, with a 🌙 Create button for the 1-night booking.
+- **#68 / #69 / #70:** a Compatibility card on the profile, with Tong Tong at the top. "Trial" is now called "Compatibility".
+- **#71:** the Good / Suitable column fix.
+- **#72 / #73 / #86:** meet & greet and quote can happen in either order; documents and consent are steps; packing list.
+- **#74:** final payment is due 2 days before drop-off and shows red when overdue.
+- **#75:** ⚑ watch list.
+- **#76:** ⬇️ Arrivals / ⬆️ Pick-ups today strip.
+- **#77 / #79:** review and pick-up reminders.
+- **#78:** 📷 / 🚫 photo consent.
+- **#81:** a reason is asked for when logging Not good / Fight.
+- **#82:** Feeding board "Log for all" (group outing or activity).
+- **#84:** bulk feeding only covers dogs whose owners agreed to feed together.
+- **#80:** loyalty settings and the profile progress line. As in v86, nothing is taken off the quote automatically yet.
+
+Testsite additions on top:
+- **Missing v86 columns are added:** after each Sync, any v86 column the sheet lacks is appended at the right. On Dogs these are `Email`, `EmergencyAddress`, `EmergencyEmail`, `WatchList` and `WatchNote`. On Bookings they are the six new `WF_*` columns and `WF_Selfie`. Without them, those values would be dropped.
+- **Consent in the Sync batch:** Consent is now read in the same single batch request as the other tabs.
+- **Separate saved settings:** `storage-ns.js` keeps the test site's saved settings apart from the live app's. All three apps live on `the-cuddly-lane.github.io`, so before this they shared one browser storage: choosing the test sheet in Testsite also switched the live app on that phone. Testsite now uses `tst:` keys and `v86/` uses `v86:` keys. Existing values are copied once, so nothing needs typing again. The live app keeps its own keys and is not touched.

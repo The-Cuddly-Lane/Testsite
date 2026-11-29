@@ -11,7 +11,7 @@
   'use strict';
   const SYNC_RANGES=[['Dogs','A1:CZ'],['Bookings','A1:BZ'],['Costs','A1:D'],['Activity-Log','A1:G'],['Trial-Log','A1:G'],
     ['Daily-Log','A1:R'],['Staff-Training','A2:K'],['Health-Log','A1:Z1'],['Fight-Log','A1:Z1'],['Transport-Log','A1:Z1'],
-    ['Activities','A1:Z1'],['Activities','A2:K'],['Meet-Greets','A1:M'],['Targets','A2:C'],['Rates','A2:C']];
+    ['Activities','A1:Z1'],['Activities','A2:K'],['Meet-Greets','A1:M'],['Targets','A2:C'],['Rates','A2:C'],['Consent','A2:P']];
   const key=(tab,range)=>qTab(tab)+'!'+range;
   let cache=null; // Map key -> values, only while a Sync is running; each entry is used once
   const API='https://sheets.googleapis.com/v4/spreadsheets/';

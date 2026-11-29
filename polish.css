@@ -205,3 +205,23 @@ body:has(#tlScrim) .tl-fab svg,body:has(#tlScrim) .tl-fab span{transform:rotate(
 #tlExtMsg{font-size:13px;}
 /* auto-sync redraws quietly: no entrance animations */
 body.tl-quiet .tlc,body.tl-quiet .tlc-bar i,body.tl-quiet .screen.active{animation:none!important;}
+
+/* ============================ v86 pieces in the option A look ============================ */
+/* arrivals / pick-ups strip */
+#todayMoves>div{padding:12px 14px 0!important;gap:10px!important;}
+#todayMoves>div>div{border:0!important;border-radius:var(--rcard)!important;padding:14px 16px!important;box-shadow:var(--shadow);}
+#todayMoves [style*="font-size:10px"]{font-size:12px!important;}
+#todayMoves [style*="font-size:11px"]{font-size:15px!important;}
+#todayMoves>div>div>div[onclick]{padding:6px 0!important;border-radius:10px;}
+/* compatibility + loyalty on the profile */
+#profCompat:not(:empty),#profLoyalty:not(:empty){background:var(--wh);border-radius:var(--rcard);padding:16px 18px;margin:12px 0;box-shadow:var(--shadow);}
+#profCompat>div,#profLoyalty>div{background:none!important;border:0!important;box-shadow:none!important;padding:4px 0!important;margin:0!important;}
+#profCompat :is([style*="font-size:8px"],[style*="font-size:9px"]),#profLoyalty :is([style*="font-size:8px"],[style*="font-size:9px"]){font-size:12px!important;}
+#profCompat [style*="font-size:10px"],#profLoyalty [style*="font-size:10px"]{font-size:13px!important;}
+#profCompat [style*="font-size:11px"],#profLoyalty [style*="font-size:11px"]{font-size:15px!important;}
+/* loyalty settings: number boxes stay readable on one line */
+#setupBar label:has(input[type=checkbox]){font-size:14px!important;line-height:1.4;row-gap:4px;}
+#setupBar label input[type=number]{width:70px!important;height:38px;padding:0 10px!important;display:inline-block;}
+#setupBar input[type=checkbox]{width:20px;height:20px;accent-color:var(--or);}
+/* booking checklist: Next cue and Copy buttons */
+#bkModal [style*="font-size:9px"]{font-size:12px!important;}
