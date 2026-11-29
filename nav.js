@@ -86,14 +86,27 @@
   function moreSheet(){
     openSheet(`<h2>More</h2>`+DEST.map(g=>`<div class="tl-grp-s">${g.grp}</div>`+g.items.filter(it=>!TABS.some(t=>t[0]===it.id)).map(it=>`<button class="tl-act" data-tl="${it.id}"><i>${ic(it.icon,20)}</i><span>${esc(it.label)}</span></button>`).join('')).join(''));
   }
+  // "+ New enquiry" front door (requirement doc Part 7): opens Check dates clean, cursor in the dog box.
+  // An unknown dog can be quick-added from there; the results lead on to Meet & greet, Quote or a booking.
+  window.openEnquiry=function(){
+    byId('check').run();
+    setTimeout(()=>{['av_dog','av_dog_search','av_sd','av_ed'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+      const r=document.getElementById('av_results');if(r)r.innerHTML='';const f=document.getElementById('tlFailAv');if(f)f.remove();
+      const pg=document.querySelector('#sc-checkdates .pg');
+      if(pg&&!document.getElementById('tlEnqHint')){const h=document.createElement('div');h.id='tlEnqHint';h.className='tl-enq-hint';
+        h.innerHTML='<b>New enquiry</b><ol><li>Type the dog. Not on file yet? Use <i>Quick-add</i> from the list.</li><li>Pick the service and dates, then <i>Check availability</i>.</li><li>From the result: copy the reply, then book a Meet &amp; greet, a Quote or the booking.</li></ol>';
+        const t=pg.querySelector('.pg-s');(t||pg.firstChild).after(h);}
+      const sd=document.getElementById('av_dog_search');if(sd)sd.focus();},80);
+  };
   const ACTIONS=[
+    {label:'New enquiry',sub:'Check dates, dog and overlaps',icon:'search',run:()=>window.openEnquiry()},
     {label:'Meet & greet',sub:'New enquiry or existing dog',icon:'dog',run:()=>{if(typeof openMG==='function')openMG();}},
     {label:'Register a new dog',sub:'Full profile',icon:'dog',run:()=>{if(typeof startReg==='function')startReg();}},
     {label:'New booking',sub:'Boarding, daycare, walks',icon:'book',run:()=>{if(typeof openBkModal==='function')openBkModal();}},
     {label:'Quote',sub:'Price a stay for WhatsApp',icon:'quote',run:()=>{if(typeof goToTab==='function')goToTab('customers','quote');}},
     {label:'Check dates',sub:'Space and overlaps',icon:'search',run:()=>byId('check').run()},
     {label:'Feeding board',sub:'Meals, walks and meds',icon:'bowl',run:()=>{if(typeof openFeedAll==='function')openFeedAll();}}];
-  function addSheet(){openSheet(`<h2>Add</h2>`+ACTIONS.map((a,i)=>(i===0&&typeof openMG!=='function')?'':`<button class="tl-act" data-tlact="${i}"><i>${ic(a.icon,20)}</i><span>${esc(a.label)}<small>${esc(a.sub)}</small></span></button>`).join(''));}
+  function addSheet(){openSheet(`<h2>Add</h2>`+ACTIONS.map((a,i)=>(a.label==='Meet & greet'&&typeof openMG!=='function')?'':`<button class="tl-act" data-tlact="${i}"><i>${ic(a.icon,20)}</i><span>${esc(a.label)}<small>${esc(a.sub)}</small></span></button>`).join(''));}
 
   // ---------- settings: appearance + I am ----------
   function applyTheme(){const t=store.get('tcl_theme')||'auto';const dark=t==='dark'||(t==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
@@ -134,7 +147,7 @@
   ['showScreen','goToTab','switchSection','goSub','goBack','updatePendingBadge'].forEach(wrap);
   window.toggleSetup=function(){const sc=settingsScreen();if(sc&&sc.classList.contains('active')){goBack();return;}openSettings();};
   // header subtitle for the Settings page
-  {const _ss=window.showScreen;window.showScreen=function(id){const r=_ss.apply(this,arguments);document.body.classList.toggle('tl-page-settings',id==='sc-settings');try{for(const sec in SECTIONS){const t=SECTIONS[sec].find(x=>x.sc===id);if(t){if(_curSection!==sec||_curSubK!==t.k){_curSection=sec;_curSubK=t.k;renderSubTabs();}break;}}}catch(e){}if(id==='sc-settings'){const h=document.getElementById('hdrSub');if(h)h.textContent='Settings';}return r;};}
+  {const _ss=window.showScreen;window.showScreen=function(id){const r=_ss.apply(this,arguments);document.body.classList.toggle('tl-page-settings',id==='sc-settings');if(id!=='sc-checkdates'){const h=document.getElementById('tlEnqHint');if(h)h.remove();}try{for(const sec in SECTIONS){const t=SECTIONS[sec].find(x=>x.sc===id);if(t){if(_curSection!==sec||_curSubK!==t.k){_curSection=sec;_curSubK=t.k;renderSubTabs();}break;}}}catch(e){}if(id==='sc-settings'){const h=document.getElementById('hdrSub');if(h)h.textContent='Settings';}return r;};}
   settingsScreen();
 
   // ---------- which spreadsheet is this device connected to? ----------
