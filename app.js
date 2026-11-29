@@ -80,6 +80,7 @@ const DOG_EMOJIS=['\u{1F436}','\u{1F415}','\u{1F9AE}','\u{1F43A}','\u{1F429}','\
 let curDog=null,allDogs=[],bookings=[],costs=[],msgTpls=[],activities=[],actLogs=[],trialLogs=[],histCache={},_svcLines=[],_logSelectedActs=[],_actMainCat='',_tplCat='',dailyLogSet=new Set(),dailyLogRows=[],dogsHdrRow=[],bkHdrRow=[],dailyHdrRow=[],trialHdrRow=[],actlogHdrRow=[],costsHdrRow=[],healthHdrRow=[],fightHdrRow=[],transportHdrRow=[],actsHdrRow=[],consentMap={};
 // (#78/#84) per-dog consent (latest row), loaded at boot. photo = social-media-photo consent; feedTog = fed-together-with-other-dogs consent.
 function _photoOk(cid){const c=consentMap[cid];return !!(c&&/^yes$/i.test(c.photo||''));}
+function _groupWalkOk(cid){const c=consentMap[cid];return !!(c&&/^yes$/i.test(c.groupWalk||''));}
 function _feedTogOk(cid){const c=consentMap[cid];return !!(c&&/^yes$/i.test(c.feedTog||''));}
 function _photoMark(cid){const c=consentMap[cid];if(!c)return'';return _photoOk(cid)?'<span title="OK to post photos (social media consent)" style="color:var(--gn);font-weight:700;">📷</span>':'<span title="No photo/marketing consent — do NOT post" style="color:var(--rd);font-weight:700;">🚫</span>';}
 // 3 lifecycle groups (g): before arrival / during service / after service.
@@ -801,7 +802,7 @@ async function refreshBoard(){
     const bkRows=await readSheet(TABS.BK,'A1:BZ').catch(()=>[]);const bh=mkHdr(bkRows[0]||[]);bkHdrRow=bkRows[0]||[];bookings=bkRows.slice(1).map((r,i)=>mapBk(r,i,bh));
     const cr=await readSheet(TABS.COSTS,'A1:D').catch(()=>[]);costsHdrRow=cr[0]||[];const ch=mkHdr(cr[0]||[]);costs=cr.slice(1).map((r,i)=>({date:r[ch['Date']??-1]||'',cat:r[ch['Category']??-1]||'',amount:parseFloat(r[ch['Amount']??-1])||0,notes:r[ch['Notes']??-1]||'',ri:i+2})).filter(c=>c.date||c.notes||c.amount);// drop blank/cleared rows so a deleted cost doesn't reappear as an empty row after sync (map before filter keeps ri = real sheet row)
     const al=await readSheet(TABS.ACTLOG,'A1:G').catch(()=>[]);actlogHdrRow=al[0]||[];const alh=mkHdr(al[0]||[]);actLogs=al.slice(1).map(r=>({date:r[alh['Date']??-1]||'',activity:r[alh['Activity']??-1]||'',dogs:r[alh['DogName']??-1]||'',staff:r[alh['Staff']??-1]||'',dur:r[alh['Duration']??-1]||'',notes:r[alh['Notes']??-1]||''}));
-    const cn=await readSheet(TABS.CONSENT,'A2:P').catch(()=>[]);consentMap={};cn.forEach(r=>{const cid=(r[0]||'').trim();if(!cid)return;const dt=r[2]||'';const cur=consentMap[cid];if(!cur||dt>=cur._dt)consentMap[cid]={_dt:dt,photo:(r[3]||'').trim(),feedTog:(r[8]||'').trim()};});
+    const cn=await readSheet(TABS.CONSENT,'A2:P').catch(()=>[]);consentMap={};cn.forEach(r=>{const cid=(r[0]||'').trim();if(!cid)return;const dt=r[2]||'';const cur=consentMap[cid];if(!cur||dt>=cur._dt)consentMap[cid]={_dt:dt,photo:(r[3]||'').trim(),offLead:(r[4]||'').trim(),walkOut:(r[6]||'').trim(),groupWalk:(r[7]||'').trim(),feedTog:(r[8]||'').trim()};});
     const tl=await readSheet(TABS.TRIAL,'A1:G').catch(()=>[]);const tlh=mkHdr(tl[0]||[]);trialHdrRow=tl[0]||[];trialLogs=tl.slice(1).map((r,i)=>{const rv=n=>tlh[n]!==undefined?r[tlh[n]]||'':'';return{cid:rv('CustomerID'),dog:rv('DogName'),date:rv('Date'),mixedWith:rv('MixedWith'),obs:rv('Observations'),suitable:rv('Suitable')||rv('Good'),ri:i+2};});
     const dl=await readSheet(TABS.DAILY,'A1:R').catch(()=>[]);const dlh=mkHdr(dl[0]||[]);dailyHdrRow=dl[0]||[];dailyLogRows=dl.slice(1);dailyLogSet=new Set(dailyLogRows.map(r=>(dlh['CustomerID']!==undefined?r[dlh['CustomerID']]||'':'')+'_'+(dlh['Date']!==undefined?r[dlh['Date']]||'':'')));
     const trn=await readSheet(TABS.TRAIN,'A2:K').catch(()=>[]);trainRecords=trn.map((r,i)=>({ri:i+2,date:r[0]||'',staff:r[1]||'',cat:r[2]||'',obj:r[3]||'',prov:r[4]||'',learnt:r[5]||'',cpd:r[6]||'',link:r[7]||'',materials:r[8]||'',next:r[9]||'',remind:r[10]||''}));// load training so To-Do repeat reminders work (Training feature)
@@ -1239,8 +1240,8 @@ function _fvOnSiteDogs(){const today=todayStr();const seen=new Set();const out=[
   bookings.filter(b=>!['Cancelled','Canceled'].includes(b.status)&&b.sd&&b.sd<=today&&(b.ed||b.sd)>=today).forEach(b=>{const d=allDogs.find(x=>bkMatchesDog(b,x));if(d&&!seen.has(d.cid)){seen.add(d.cid);out.push(d);}});
   out.sort((a,c)=>(a.name||'').localeCompare(c.name||''));return out;}
 // (#82) Bulk-log a Transport (outing) or Activity for every on-site dog at once. `detail` optional (else prompts).
-async function fvBulkLog(kind,detail){
-  const dogs=_fvOnSiteDogs();if(!dogs.length){toast('No dogs on-site','warn');return;}
+async function fvBulkLog(kind,detail,chosen){
+  const dogs=chosen||_fvOnSiteDogs();if(!dogs.length){toast('No dogs on-site','warn');return;}
   if(detail===undefined){detail=prompt(kind==='travel'?'Group outing — where did they go? (e.g. Hengrove Park)':'Group activity — what did they do?','');if(detail===null)return;}
   const today=todayStr();const now=new Date();const tm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
   const saves=dogs.map(d=>kind==='travel'
