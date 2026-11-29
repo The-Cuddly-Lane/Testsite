@@ -235,3 +235,13 @@ html[data-theme=dark] .tl-fail-banner{background:rgba(239,68,68,.16);color:#FCA5
 .tl-fail-why{font-size:13px;opacity:.9;margin-top:2px;}
 .tl-fail-tag{display:inline-block;font-size:12px;font-weight:700;color:var(--rd);background:var(--rdl,#FDE4E1);border-radius:8px;padding:2px 8px;white-space:nowrap;}
 .tlc-flag.tlc-fail{background:var(--rd)!important;color:#fff!important;}
+
+/* group outing picker (group-outing.js) */
+.tl-out-sub{font-size:14px;color:var(--gr2);margin:0 0 12px;}
+.tl-out-lbl{display:block;font-size:13px;font-weight:600;color:var(--gr2);margin-bottom:5px;}
+.tl-out-list{display:flex;flex-direction:column;gap:6px;margin-top:12px;max-height:44vh;overflow:auto;}
+.tl-out-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border-radius:14px;background:var(--gr5);font-size:15px;cursor:pointer;}
+.tl-out-row input{width:22px;height:22px;accent-color:var(--or);}
+.tl-out-row small{display:block;font-size:12px;color:var(--rd);font-weight:600;}
+.tl-out-no{opacity:.75;cursor:not-allowed;}
+.tl-out-count{font-size:13px;color:var(--gr2);margin-top:8px;}
