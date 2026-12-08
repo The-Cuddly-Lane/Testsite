@@ -136,3 +136,6 @@ Testsite additions on top:
 - Smaller headings, stats, dog cards, header and sidebar (216px). Phone touch targets stay at least 32px.
 - Thin warm scrollbars everywhere; the sidebar's scrollbar is hidden until you hover it.
 - Inputs get a visible edge, so the number boxes in Settings (loyalty) no longer disappear into the card.
+
+## Text size fills the screen (tcl-v115t1)
+- Small no longer leaves a grey strip at the bottom; Large/XL no longer cut off the bottom of the page. The page height is divided by the text-size zoom.

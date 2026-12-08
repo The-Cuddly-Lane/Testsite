@@ -123,3 +123,7 @@ html[data-theme=dark] ::-webkit-scrollbar-thumb{background-color:rgba(255,240,22
 /* ---------- inputs: visible edge on the glass cards (number boxes in Settings were invisible) ---------- */
 input.fi,select.fs,textarea.fi,.fi,.fs,input[type=number],input[type=text],input[type=date],input[type=search],input[type=email],input[type=tel],input[type=password],textarea{border:1px solid var(--gr4)!important;}
 input:focus,select:focus,textarea:focus{border-color:var(--or)!important;outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--or) 18%,transparent);}
+
+/* ---------- text size fix: the page is a 100dvh column, and zoom shrinks/grows it with the text.
+   Divide by the zoom so the page always fills the screen (Small left a grey strip; Large/XL cut off the bottom). ---------- */
+body{height:calc(100dvh / var(--tlz,1))!important;}
