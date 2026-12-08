@@ -458,9 +458,10 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
 .sort-lbl{font-size:9px;color:var(--gr3);flex-shrink:0;}
 @media(max-width:360px){.fr{grid-template-columns:1fr;}.dcards{grid-template-columns:1fr 1fr;}.biz-grid{grid-template-columns:1fr;}}
 </style>
-<link rel="stylesheet" href="theme.css?v=tcl-v111t1">
-<link rel="stylesheet" href="polish.css?v=tcl-v111t1">
-<link rel="stylesheet" href="brand-glass.css?v=tcl-v111t1">
+<link rel="stylesheet" href="theme.css?v=tcl-v112t1">
+<link rel="stylesheet" href="polish.css?v=tcl-v112t1">
+<link rel="stylesheet" href="brand-glass.css?v=tcl-v112t1">
+<link rel="stylesheet" href="ux.css?v=tcl-v112t1">
 </head>
 <body>
 <!-- PIN -->
@@ -525,7 +526,7 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
   <input class="si" id="cfg_calid" placeholder="Calendar ID, e.g. yourname@gmail.com">
   <div class="brow" style="margin-top:6px;"><button class="sbtn" onclick="saveCalConfig()">Save calendar</button><button class="sbtn" style="background:var(--gr2);" onclick="testCal()">Test connection</button></div>
   <span id="calCfgStatus" style="font-size:10px;display:block;margin-top:6px;"></span>
-  <div id="verFooter" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--gr4);font-size:9px;color:var(--gr3);text-align:right;">THE CUDDLY LANE · tcl-v111t1</div>
+  <div id="verFooter" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--gr4);font-size:9px;color:var(--gr3);text-align:right;">THE CUDDLY LANE · tcl-v112t1</div>
 </div>
 <!-- NAV -->
 <div class="snav-bar">
@@ -561,7 +562,7 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
 <div class="screen" id="sc-todo">
   <div class="pg" style="padding-top:0;">
     <div style="position:sticky;top:0;z-index:6;background:var(--hnxl);padding:12px 0 7px;">
-      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;"><div class="pg-t">📋 To-Do</div><span id="todoOutstanding" style="font-size:13px;font-weight:800;white-space:nowrap;"></span></div><div class="pg-s" style="margin-bottom:6px;">Pending actions — tap an item to open &amp; update it</div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;"><div class="pg-t">To-do</div><span id="todoOutstanding" style="font-size:13px;font-weight:800;white-space:nowrap;"></span></div><div class="pg-s" style="margin-bottom:6px;">Pending actions — tap an item to open &amp; update it</div>
       <div id="todoCounter"></div>
     </div>
     <div id="pending_results" style="margin-top:9px;"></div>
@@ -571,7 +572,7 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
 <!-- CHECK DATES -->
 <div class="screen" id="sc-checkdates">
   <div class="pg">
-    <div class="pg-t">📅 Check Dates</div><div class="pg-s">Availability &amp; compatibility check</div>
+    <div class="pg-t">Check dates</div><div class="pg-s">Availability &amp; compatibility check</div>
     <div style="margin-top:11px;">
       <div class="f" style="margin-bottom:7px;position:relative;"><label>Dog (optional — enables compatibility flags)</label>
         <input class="fi" id="av_dog_search" placeholder="Type dog name or ID…" autocomplete="off" style="font-size:11px;" oninput="filterAvDog()" onfocus="filterAvDog()" onblur="setTimeout(()=>{var r=document.getElementById('av_dog_results');if(r)r.style.display='none';},180)">
@@ -740,7 +741,7 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
 <!-- SERVICE RATES -->
 <div class="screen" id="sc-rates">
   <div class="pg">
-    <div class="pg-t">💷 Service Rates</div><div class="pg-s">Holiday rates auto-calc as base × 1.15</div>
+    <div class="pg-t">Service rates</div><div class="pg-s">Holiday rates auto-calc as base × 1.15</div>
     <div class="sp-bd open" id="sp-rates" style="margin-top:11px;">
       <div class="fr"><div class="f"><label>Boarding/night (£)</label><input class="fi" id="r_board_std" type="number" step="0.5" oninput="recalcHolFields()"></div><div class="f"><label>Boarding holiday (auto ×1.15)</label><input class="fi" id="r_board_hol" type="number" readonly tabindex="-1" style="background:var(--gr5);color:var(--gr2);"></div></div>
       <div class="fr"><div class="f"><label>Add. dog boarding (£)</label><input class="fi" id="r_board_add" type="number" step="0.5" oninput="recalcHolFields()"></div><div class="f"><label>Add. dog holiday (auto ×1.15)</label><input class="fi" id="r_board_addh" type="number" readonly tabindex="-1" style="background:var(--gr5);color:var(--gr2);"></div></div>
@@ -791,7 +792,7 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
 <div class="screen" id="sc-bookings">
   <div class="pg">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;flex-wrap:wrap;gap:7px;">
-      <div><div class="pg-t">Booking Records</div><div style="font-size:10px;color:var(--gr3);margin-top:1px;" id="bkCount"></div></div>
+      <div><div class="pg-t">Bookings</div><div style="font-size:10px;color:var(--gr3);margin-top:1px;" id="bkCount"></div></div>
       <button class="sbtn2" style="font-size:11px;padding:6px 11px;" onclick="openBkModal(null)">+ Add</button>
     </div>
     <div class="fbar">
@@ -816,7 +817,7 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
       <thead><tr><th>Dog</th><th>Service</th><th>Dates</th><th>Owed</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead>
       <tbody id="bkBody"><tr><td colspan="7" style="text-align:center;padding:14px;color:var(--gr3);">No bookings</td></tr></tbody>
     </table></div>
-    <div style="margin-top:5px;font-size:9px;color:var(--gr3);">Tap row to edit · Balance = paid − owed · positive = credit</div>
+    <div style="margin-top:5px;font-size:9px;color:var(--gr3);">Tap a booking to open it</div>
   </div>
 </div>
 <!-- COSTS -->
@@ -1534,16 +1535,17 @@ tbody tr:hover{background:var(--gr5)!important;cursor:pointer;}
   </div>
 </div>
 
-<script src="storage-ns.js?v=tcl-v111t1"></script>
-<script src="app.js?v=tcl-v111t1"></script>
-<script src="safe-write.js?v=tcl-v111t1"></script>
-<script src="sync-fast.js?v=tcl-v111t1"></script>
-<script src="gcal-bookings.js?v=tcl-v111t1"></script>
-<script src="gcal-view.js?v=tcl-v111t1"></script>
-<script src="failed-trial.js?v=tcl-v111t1"></script>
-<script src="group-outing.js?v=tcl-v111t1"></script>
-<script src="nav.js?v=tcl-v111t1"></script>
-<script src="motion.js?v=tcl-v111t1"></script>
-<script src="autosync.js?v=tcl-v111t1"></script>
+<script src="storage-ns.js?v=tcl-v112t1"></script>
+<script src="app.js?v=tcl-v112t1"></script>
+<script src="safe-write.js?v=tcl-v112t1"></script>
+<script src="sync-fast.js?v=tcl-v112t1"></script>
+<script src="gcal-bookings.js?v=tcl-v112t1"></script>
+<script src="gcal-view.js?v=tcl-v112t1"></script>
+<script src="failed-trial.js?v=tcl-v112t1"></script>
+<script src="group-outing.js?v=tcl-v112t1"></script>
+<script src="nav.js?v=tcl-v112t1"></script>
+<script src="motion.js?v=tcl-v112t1"></script>
+<script src="autosync.js?v=tcl-v112t1"></script>
+<script src="ux.js?v=tcl-v112t1"></script>
 </body>
 </html>

@@ -1,0 +1,19 @@
+/* ux.css — clean-up pass for a more professional, easier app. Loaded last. CSS only.
+   Desktop: one navigation (the sidebar), a "+ New" button in the header instead of the floating +, logo in the sidebar.
+   Phone: booking filters folded away until needed. */
+.tl-new{display:none;}
+.tl-fmore{display:none;}
+@media(min-width:900px){
+  #subTabs{display:none!important;}
+  .hdr-logo{display:none!important;}
+  .tl-fab{display:none!important;}
+  .tl-new{display:inline-flex!important;align-items:center;background:var(--brand,#FF751F)!important;color:#2B1A0D!important;font-weight:700!important;}
+  .brd-hdr button[onclick="openFeedAll()"]{display:none!important;}
+  .tl-brand::before{content:'';display:block;width:44px;height:44px;border-radius:13px;background:url(icon-192.png) center/contain no-repeat;box-shadow:0 0 0 1px rgba(80,45,15,.14),0 4px 12px rgba(120,55,5,.10);margin-bottom:12px;}
+}
+@media(max-width:700px){
+  #sc-bookings .fbar-lbl{display:none;}
+  #sc-bookings .fbar.tl-fc #bkVF,#sc-bookings .fbar.tl-fc .fbar-row+.fbar-row{display:none!important;}
+  #sc-bookings .tl-fmore{display:inline-block;margin-top:8px;border:0;background:none;color:var(--or);font:inherit;font-size:14px;font-weight:700;padding:6px 2px;min-height:36px;cursor:pointer;}
+  #bkBody td:nth-child(3){white-space:normal!important;font-size:14px!important;}
+}

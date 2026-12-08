@@ -120,3 +120,9 @@ Testsite additions on top:
 - Frosted glass on the header, section chips, bottom tabs and pop-up sheets. Cards are only slightly see-through so tick buttons and warnings stay readable outdoors.
 - Small text and links use a darker orange (`#C24E08`) because the logo orange is too light for small text on white.
 - Logo shown in the header and on the PIN screen. Dark mode uses a warm brown instead of black.
+
+## Cleaner, easier layout (tcl-v112t1)
+- Desktop: the sidebar is the only navigation (section chips hidden), logo in the sidebar, "+ New" button in the header replaces the floating +, duplicate Feeding board button hidden.
+- Section chips and page titles without emoji, to match the line icons.
+- Bookings: dates read "Mon 7 Dec → Fri 11 Dec · 4 nights"; balance reads "£190.00 due", "£20.00 credit" or "Settled" instead of a minus sign.
+- Bookings on phones: search and status stay visible; service and date filters sit behind "More filters", which shows how many are on.
