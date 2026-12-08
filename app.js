@@ -170,7 +170,8 @@ function loadConfig(){
 function updateKeyPreview(){const k=localStorage.getItem('tcl_key');const prev=document.getElementById('keyPreview');if(!prev)return;if(k){prev.style.display='block';prev.textContent='Key saved: '+maskKey(k);}else prev.style.display='none';}
 function toggleSetup(){const b=document.getElementById('setupBar');b.classList.toggle('open');if(b.classList.contains('open')&&typeof loadLoyaltyUI==='function')loadLoyaltyUI();}
 // (31) per-device text zoom. Default bigger on laptop/desktop; A−/A/A+/A++ in Settings.
-function getZoom(){const z=localStorage.getItem('tcl_zoom');if(z)return parseFloat(z)||1;return (window.matchMedia&&window.matchMedia('(min-width:768px)').matches)?1.25:1;}
+// Text size: Normal is now 1 everywhere (laptops used to default to 1.25, which wasted space). Old saved choices are mapped once to the new scale.
+function getZoom(){let z=localStorage.getItem('tcl_zoom');if(z&&!localStorage.getItem('tcl_zoom_v2')){const o=parseFloat(z)||1;const n=o>=1.5?1.3:o>=1.3?1.15:1;localStorage.setItem('tcl_zoom',String(n));localStorage.setItem('tcl_zoom_v2','1');z=String(n);}if(z)return parseFloat(z)||1;return 1;}
 function applyZoom(z){if(z==null)z=getZoom();try{document.documentElement.style.zoom=z;}catch(e){document.documentElement.style.fontSize=(z*100)+'%';}}
 function setZoom(z){localStorage.setItem('tcl_zoom',String(z));applyZoom(z);const st=document.getElementById('cfgStatus');if(st){st.textContent='Text size set';setTimeout(()=>st.textContent='',1500);}}
 function checkCreds(){const w=document.getElementById('credWarn');if(w)w.style.display=localStorage.getItem('tcl_key')?'none':'block';}
@@ -464,7 +465,9 @@ function renderPendingPanel(){
   const bkRow=x=>'<div style="border-top:1px solid var(--gr4);"><div onclick="openBkModal(\''+x.bk.id+'\',false,'+x.bk.ri+',2)" style="cursor:pointer;padding:6px 10px 4px;"><span style="font-size:10px;font-weight:700;color:var(--bk);">'+bkStatusEmoji(x.bk)+' '+x.bk.svc+' · '+dates(x)+' <span style="font-size:11px;">✏️</span></span></div>'+x.tasks.map(t=>taskRow(x.bk,t)).join('')+'</div>';
   const subhd=t=>'<div style="font-size:8px;font-weight:700;color:var(--gr2);text-transform:uppercase;letter-spacing:.05em;padding:5px 10px 2px;background:var(--gr5);">'+t+'</div>';
   let html='';
+  let _lastB=-1;const _BH=['Here now','Coming up','Finished — still to tidy up'];
   dogList.forEach(d=>{
+    {const b=_dogBucket(d);if(b!==_lastB){_lastB=b;const n=dogList.filter(x=>_dogBucket(x)===b).length;html+='<div class="tl-todo-h tl-todo-h'+b+'">'+_BH[b]+' <span>'+n+(n===1?' dog':' dogs')+'</span></div>';}}
     const d0=allDogs.find(x=>x.cid===d.cid);
     const photo=d0?resolvePhotoUrl(d0):'';
     const meta=[d0&&d0.breed,d0?calcAge(d0.birthday):''].filter(Boolean).join(' · ');
