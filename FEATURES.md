@@ -126,3 +126,8 @@ Testsite additions on top:
 - Section chips and page titles without emoji, to match the line icons.
 - Bookings: dates read "Mon 7 Dec → Fri 11 Dec · 4 nights"; balance reads "£190.00 due", "£20.00 credit" or "Settled" instead of a minus sign.
 - Bookings on phones: search and status stay visible; service and date filters sit behind "More filters", which shows how many are on.
+
+## Less wasted space, to-do by urgency, quick notes (tcl-v113t1)
+- Text size "Normal" is now 1 on every device (laptops used to start at 1.25). Saved choices are moved once to the new scale. Cards, stats, headings and buttons are tighter; touch targets stay at least 32–36px.
+- To-do list is split into "Here now", "Coming up" and "Finished — still to tidy up", with a dog count each.
+- Quick note (＋ menu, or "＋ Add note" on a dog's profile): pick a dog (on-site dogs first, or search by dog/owner/ID), pick a type (Behaviour, Health, Owner said, Incident, Other), write, save. Saved to a new "Notes" tab (Date, Time, CustomerID, DogName, Type, Note, By), created on first save. The latest 5 notes show on the profile.

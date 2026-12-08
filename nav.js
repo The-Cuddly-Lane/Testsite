@@ -100,6 +100,7 @@
   };
   const ACTIONS=[
     {label:'New enquiry',sub:'Check dates, dog and overlaps',icon:'search',run:()=>window.openEnquiry()},
+    {label:'Quick note',sub:'Write down what an owner or dog did',icon:'mail',run:()=>{if(typeof window.tlQuickNote==='function')window.tlQuickNote();}},
     {label:'Meet & greet',sub:'New enquiry or existing dog',icon:'dog',run:()=>{if(typeof openMG==='function')openMG();}},
     {label:'Register a new dog',sub:'Full profile',icon:'dog',run:()=>{if(typeof startReg==='function')startReg();}},
     {label:'New booking',sub:'Boarding, daycare, walks',icon:'book',run:()=>{if(typeof openBkModal==='function')openBkModal();}},
