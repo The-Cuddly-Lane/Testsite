@@ -172,7 +172,7 @@ function toggleSetup(){const b=document.getElementById('setupBar');b.classList.t
 // (31) per-device text zoom. Default bigger on laptop/desktop; A−/A/A+/A++ in Settings.
 // Text size: Normal is now 1 everywhere (laptops used to default to 1.25, which wasted space). Old saved choices are mapped once to the new scale.
 function getZoom(){let z=localStorage.getItem('tcl_zoom');if(z&&!localStorage.getItem('tcl_zoom_v2')){const o=parseFloat(z)||1;const n=o>=1.5?1.3:o>=1.3?1.15:1;localStorage.setItem('tcl_zoom',String(n));localStorage.setItem('tcl_zoom_v2','1');z=String(n);}if(z)return parseFloat(z)||1;return 1;}
-function applyZoom(z){if(z==null)z=getZoom();try{document.documentElement.style.zoom=z;}catch(e){document.documentElement.style.fontSize=(z*100)+'%';}}
+function applyZoom(z){if(z==null)z=getZoom();try{document.documentElement.style.zoom=z;document.documentElement.style.setProperty('--tlz',String(z));}catch(e){document.documentElement.style.fontSize=(z*100)+'%';}}
 function setZoom(z){localStorage.setItem('tcl_zoom',String(z));applyZoom(z);const st=document.getElementById('cfgStatus');if(st){st.textContent='Text size set';setTimeout(()=>st.textContent='',1500);}}
 function checkCreds(){const w=document.getElementById('credWarn');if(w)w.style.display=localStorage.getItem('tcl_key')?'none':'block';}
 
