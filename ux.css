@@ -67,3 +67,59 @@
 .tl-pn:first-child{border-top:0;padding-top:0;}
 .tl-pn-meta{font-size:12px;color:var(--gr2);margin-bottom:2px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
 .tl-pn-type{font-weight:700;color:var(--or);}
+
+/* ---------- compact pass 2 (tcl-v114t1): smaller type and padding; phone touch targets stay >= 32px ---------- */
+.hdr{padding:6px 12px!important;min-height:0!important;}
+.hbtn{min-height:32px!important;padding:5px 12px!important;font-size:12.5px!important;}
+.pg-t,.brd-t{font-size:19px!important;}
+.pg-s{font-size:12px!important;}
+.tlb-date{font-size:12px!important;}
+.tlb-h,.tlb-hi,.tlb h1{font-size:22px!important;margin:0 0 10px!important;}
+.tlb-stats{gap:6px!important;margin-bottom:10px!important;}
+.tlb-stat{padding:8px 12px!important;border-radius:14px!important;}
+.tlb-stat b{font-size:20px!important;}
+.tlb-stat span{font-size:11.5px!important;}
+.tlc{padding:10px 12px!important;gap:6px!important;border-radius:16px!important;}
+.tlc-av{width:34px!important;height:34px!important;font-size:14px!important;}
+.tlc-n{font-size:15px!important;}
+.tlc-s{font-size:11.5px!important;}
+.tlc-cid{font-size:10.5px!important;}
+.tlc-svc,.tlc-flag,.tlc-ok{font-size:11px!important;padding:2px 8px!important;}
+.tlc-when{font-size:11.5px!important;}
+.tlc-out{min-width:22px!important;height:22px!important;font-size:11px!important;}
+.tlc-chip{min-height:32px!important;padding:0 10px!important;font-size:12px!important;}
+.tl-enq{height:36px!important;font-size:13.5px!important;padding:0 14px!important;}
+.subtab{padding:6px 12px!important;font-size:13px!important;}
+#todayMoves>div>div{padding:10px 12px!important;}
+.tl-todo-h{font-size:14px!important;margin:12px 2px 6px!important;}
+.tl-tab{min-height:44px!important;font-size:10.5px!important;}
+:root{--tabh:56px;}
+@media(min-width:900px){
+  body{padding-left:216px!important;}
+  .tl-side{width:216px!important;padding:14px 10px!important;}
+  .tl-item{min-height:34px!important;font-size:13.5px!important;padding:0 10px!important;}
+  .tl-item svg{width:17px;height:17px;}
+  .tl-grp{font-size:11px!important;margin-top:10px!important;}
+  .tl-brand{font-size:15px!important;}
+  .tl-brand::before{width:36px!important;height:36px!important;border-radius:11px!important;margin-bottom:8px!important;}
+  .tlb-h,.tlb-hi,.tlb h1{font-size:24px!important;}
+  .hbtn{min-height:30px!important;}
+}
+
+/* ---------- scrollbars: thin and quiet; sidebar one only shows on hover ---------- */
+*{scrollbar-width:thin;scrollbar-color:rgba(80,45,15,.22) transparent;}
+html[data-theme=dark] *{scrollbar-color:rgba(255,240,220,.2) transparent;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:rgba(80,45,15,.22);border-radius:999px;border:2px solid transparent;background-clip:padding-box;}
+::-webkit-scrollbar-thumb:hover{background-color:rgba(80,45,15,.38);}
+::-webkit-scrollbar-button{display:none;height:0;width:0;}
+html[data-theme=dark] ::-webkit-scrollbar-thumb{background-color:rgba(255,240,220,.2);}
+.tl-side{scrollbar-width:none;}
+.tl-side::-webkit-scrollbar{width:0;}
+.tl-side:hover{scrollbar-width:thin;}
+.tl-side:hover::-webkit-scrollbar{width:6px;}
+
+/* ---------- inputs: visible edge on the glass cards (number boxes in Settings were invisible) ---------- */
+input.fi,select.fs,textarea.fi,.fi,.fs,input[type=number],input[type=text],input[type=date],input[type=search],input[type=email],input[type=tel],input[type=password],textarea{border:1px solid var(--gr4)!important;}
+input:focus,select:focus,textarea:focus{border-color:var(--or)!important;outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--or) 18%,transparent);}

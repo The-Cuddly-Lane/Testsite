@@ -131,3 +131,8 @@ Testsite additions on top:
 - Text size "Normal" is now 1 on every device (laptops used to start at 1.25). Saved choices are moved once to the new scale. Cards, stats, headings and buttons are tighter; touch targets stay at least 32–36px.
 - To-do list is split into "Here now", "Coming up" and "Finished — still to tidy up", with a dog count each.
 - Quick note (＋ menu, or "＋ Add note" on a dog's profile): pick a dog (on-site dogs first, or search by dog/owner/ID), pick a type (Behaviour, Health, Owner said, Incident, Other), write, save. Saved to a new "Notes" tab (Date, Time, CustomerID, DogName, Type, Note, By), created on first save. The latest 5 notes show on the profile.
+
+## Compact pass 2 and quieter scrollbars (tcl-v114t1)
+- Smaller headings, stats, dog cards, header and sidebar (216px). Phone touch targets stay at least 32px.
+- Thin warm scrollbars everywhere; the sidebar's scrollbar is hidden until you hover it.
+- Inputs get a visible edge, so the number boxes in Settings (loyalty) no longer disappear into the card.
