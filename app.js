@@ -257,7 +257,7 @@ function showScreen(id,push=true){
   if(push)_stk.push(id);
   const isRoot=SECTION_ROOTS.has(id)||id==='sc-business';
   document.getElementById('backBtn').style.display=isRoot?'none':'flex';document.getElementById('hdrTitle').style.display=isRoot?'block':'none';
-  const _hs=document.getElementById('hdrSub');if(_hs){const subs={'sc-bookings':'Booking Records','sc-costs':'Cost Records','sc-pl':'P&L Dashboard','sc-calendar':'Availability Calendar','sc-training':'Staff Training','sc-templates':'Message Templates','sc-activities':'Activities','sc-analysis':'Analysis','sc-profile':curDog?curDog.name:'Dog Profile','sc-register':document.getElementById('reg_eid')?.value?'Edit Profile':'Register New Dog'};_hs.textContent=subs[id]||'Staff Portal';}
+  const _hs=document.getElementById('hdrSub');if(_hs){const subs={'sc-bookings':'Bookings','sc-costs':'Cost Records','sc-pl':'P&L Dashboard','sc-calendar':'Availability Calendar','sc-training':'Staff Training','sc-templates':'Message Templates','sc-activities':'Activities','sc-analysis':'Analysis','sc-profile':curDog?curDog.name:'Dog Profile','sc-register':document.getElementById('reg_eid')?.value?'Edit Profile':'Register New Dog'};_hs.textContent=subs[id]||'Staff Portal';}
   if(id==='sc-feed'&&_fvFrom!=='single')renderFeedAll();if(id==='sc-bookings')renderBk();if(id==='sc-pl')updatePL();if(id==='sc-costs'){initCostFilters();renderCostTable();};if(id==='sc-calendar')renderCalendar();if(id==='sc-templates')syncTplsFromSheet();if(id==='sc-activities')renderActs();if(id==='sc-analysis')renderAnalysis();if(id==='sc-quote'){buildQDogMS();buildMainDogBtns();_linkStart('ml_sd','ml_ed');}if(id==='sc-todo')renderPendingPanel();if(id==='sc-checkdates')initAvail();if(id==='sc-rates'){loadQSettings();renderHolYrBtns();}
 }
 function goBack(){_stk.pop();showScreen(_stk[_stk.length-1]||'sc-board',false);}
@@ -2622,6 +2622,9 @@ async function doDeleteBk(){
   if(_delBkRi){try{await clearRow(TABS.BK,_delBkRi);}catch(e){alert('Error: '+e.message);return;}}
   bookings=_delBkRi?bookings.filter(b=>b.ri!==_delBkRi):bookings.filter(b=>b.id!==_delBkId);document.getElementById('bkModal').classList.remove('open');renderBk();if(curDog)buildServices(curDog);updatePL();
 }
+// Friendly date range for booking rows: "Mon 7 Dec → Fri 11 Dec · 4 nights" (year added when it isn't this year).
+function _bkRange(sd,ed){if(!sd)return'-';const f=(d,y)=>{try{const t=new Date(d+'T12:00:00');return t.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+(y&&t.getFullYear()!==new Date().getFullYear()?' '+t.getFullYear():'');}catch(e){return d;}};
+  if(!ed||ed===sd)return f(sd,true);const n=Math.round((new Date(ed+'T12:00:00')-new Date(sd+'T12:00:00'))/864e5);return f(sd,false)+' → '+f(ed,true)+(n>0?' · '+n+(n===1?' night':' nights'):'');}
 function renderBk(){
   const sf=document.getElementById('bkSF').value;const vf=document.getElementById('bkVF').value;const search=(document.getElementById('bkSearch').value||'').toLowerCase();const from=document.getElementById('bkFrom').value;const to=document.getElementById('bkTo').value;const today=todayStr();
   let recs=[...bookings];
@@ -2633,7 +2636,7 @@ function renderBk(){
   document.getElementById('bkBody').innerHTML=recs.map(r=>{
     const owed=(r.rev||0)+(r.tips||0);const paid=(r.prepay||0)+(r.finalPay||0);const bal=paid-owed;
     const oc="openBkModal('"+r.id+"',false,"+r.ri+")";
-    return'<tr onclick="'+oc+'"><td>'+(r.priv?'🔒 ':'')+r.dog+'</td><td style="font-size:8px;">'+svcDisplay(r.svc)+'</td><td style="font-size:8px;white-space:nowrap;">'+fmtDate(r.sd)+'<br>'+fmtDate(r.ed)+'</td><td style="font-weight:700;">'+fmtGBP(owed)+'</td><td style="color:var(--gn);">'+fmtGBP(paid)+'</td><td style="font-weight:700;'+(bal>0?'color:var(--gn)':bal<0?'color:var(--rd)':'color:var(--gr2)')+';">'+(bal>0?'+':'')+fmtGBP(bal)+'</td><td><span class="spill '+(sc[r.status]||'sb')+'">'+r.status+'</span></td></tr>';
+    return'<tr onclick="'+oc+'"><td>'+(r.priv?'🔒 ':'')+r.dog+'</td><td style="font-size:8px;">'+svcDisplay(r.svc)+'</td><td style="font-size:8px;white-space:nowrap;">'+_bkRange(r.sd,r.ed)+'</td><td style="font-weight:700;">'+fmtGBP(owed)+'</td><td style="color:var(--gn);">'+fmtGBP(paid)+'</td><td style="font-weight:700;'+(bal>0?'color:var(--gn)':bal<0?'color:var(--rd)':'color:var(--gr2)')+';">'+(bal<0?fmtGBP(-bal)+' due':bal>0?fmtGBP(bal)+' credit':'Settled')+'</td><td><span class="spill '+(sc[r.status]||'sb')+'">'+r.status+'</span></td></tr>';
   }).join('');
 }
 
