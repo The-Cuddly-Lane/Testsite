@@ -139,3 +139,10 @@ Testsite additions on top:
 
 ## Text size fills the screen (tcl-v115t1)
 - Small no longer leaves a grey strip at the bottom; Large/XL no longer cut off the bottom of the page. The page height is divided by the text-size zoom.
+
+## P&L dashboard redesign (tcl-v116t1)
+- New `pl-dash.js`: hero card (net profit, margin, change vs the same period last year), cash in / costs with target progress, average profit per month.
+- Smooth cash-in vs costs chart with hover (crosshair and tooltip with cash in, costs, profit), dashed cash-in target line when targets are set. Chart sizes itself to the screen, so it no longer becomes huge on a wide monitor (page max 1180px).
+- Profit by month bars (green above zero, red below) with best and lowest month; cash in by service.
+- The targets table stays below so Save Targets works as before.
+- Bug fix: costs and September bookings were left out of September. Chrome writes the short month as "Sept", which did not match "Sep". Month keys now come from the month number.

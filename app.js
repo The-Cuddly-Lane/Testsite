@@ -2695,7 +2695,7 @@ function buildPLTable(yr){
   const tgts=getTargets(yr);const monthly={};MOS.forEach(m=>{monthly[m]={rev:0,cost:0,rover:0};});
   const active=['Prepaid','Fully Paid','Credit'];
   bookings.forEach(r=>{const rev=actualRev(r),rov=r.roverAmt||0,isA=active.includes(r.status);bkMonthFractions(r).forEach(s=>{if(s.y!==yr||!monthly[s.mo])return;monthly[s.mo].rev+=rev*s.frac;if(isA)monthly[s.mo].rover+=rov*s.frac;});});
-  costs.forEach(c=>{const nd=normDate(c.date);if(!nd||!nd.startsWith(yr))return;const mo=new Date(nd+'T12:00:00').toLocaleString('en-GB',{month:'short'});if(monthly[mo])monthly[mo].cost+=(c.amount||0);});
+  costs.forEach(c=>{const nd=normDate(c.date);if(!nd||!nd.startsWith(yr))return;const mo=MOS[new Date(nd+'T12:00:00').getMonth()];if(monthly[mo])monthly[mo].cost+=(c.amount||0);});
   document.getElementById('plTbl').innerHTML=MOS.map(m=>{const tgt=tgts[m];const act=monthly[m];const totalCost=act.cost+act.rover;const net=act.rev-totalCost;
     const netTgt=tgt.rev-tgt.cost;
     return'<tr><td style="font-weight:700;">'+m+'</td><td><input class="pl-inp" type="number" id="tr_'+m+'" value="'+tgt.rev+'"></td><td><input class="pl-inp" type="number" id="tc_'+m+'" value="'+tgt.cost+'"></td><td style="font-weight:700;color:var(--gn);">'+fmtGBP(netTgt)+'</td><td style="color:var(--gn);font-weight:700;">'+fmtGBP(act.rev)+'</td><td style="color:var(--rd);">'+fmtGBP(totalCost)+(act.rover>0?'<br><span style="font-size:7px;color:var(--gr3);">incl '+fmtGBP(act.rover)+' Rover</span>':'')+'</td><td style="font-weight:700;'+(net>=0?'color:var(--gn)':'color:var(--rd)')+';">'+fmtGBP(net)+'</td></tr>';
@@ -2729,7 +2729,7 @@ function updatePL(){
   // Monthly averages — divide the year's totals by the number of months that actually had any cash-in or cost
   const moAgg={};MOS.forEach(m=>{moAgg[m]={rev:0,cost:0};});
   bookings.forEach(r=>{const rev=actualRev(r),rov=r.roverAmt||0,isA=active.includes(r.status);bkMonthFractions(r).forEach(s=>{if(s.y!==yr||!moAgg[s.mo])return;moAgg[s.mo].rev+=rev*s.frac;if(isA)moAgg[s.mo].cost+=rov*s.frac;});});
-  normCosts.forEach(c=>{if(!c._nd||!c._nd.startsWith(yr))return;const mo=new Date(c._nd+'T12:00:00').toLocaleString('en-GB',{month:'short'});if(moAgg[mo])moAgg[mo].cost+=(c.amount||0);});
+  normCosts.forEach(c=>{if(!c._nd||!c._nd.startsWith(yr))return;const mo=MOS[new Date(c._nd+'T12:00:00').getMonth()];if(moAgg[mo])moAgg[mo].cost+=(c.amount||0);});
   const activeMonths=MOS.filter(m=>moAgg[m].rev>0||moAgg[m].cost>0).length||1;
   const avgProfit=net/activeMonths;
   document.getElementById('avg_cash').textContent=fmtGBP(totalRev/activeMonths);
@@ -2741,7 +2741,7 @@ function updatePL(){
 function drawChart(yr,tgts){
   const monthly={};MOS.forEach(m=>{monthly[m]={rev:0,cost:0};});const active=['Prepaid','Fully Paid','Credit'];
   bookings.forEach(r=>{const rev=actualRev(r),rov=r.roverAmt||0,isA=active.includes(r.status);bkMonthFractions(r).forEach(s=>{if(s.y!==yr||!monthly[s.mo])return;monthly[s.mo].rev+=rev*s.frac;if(isA)monthly[s.mo].cost+=rov*s.frac;});});
-  costs.forEach(c=>{const nd=normDate(c.date);if(!nd||!nd.startsWith(yr))return;const mo=new Date(nd+'T12:00:00').toLocaleString('en-GB',{month:'short'});if(monthly[mo])monthly[mo].cost+=(c.amount||0);});
+  costs.forEach(c=>{const nd=normDate(c.date);if(!nd||!nd.startsWith(yr))return;const mo=MOS[new Date(nd+'T12:00:00').getMonth()];if(monthly[mo])monthly[mo].cost+=(c.amount||0);});
   const rd=MOS.map(m=>monthly[m].rev);const cd=MOS.map(m=>monthly[m].cost);const rt=MOS.map(m=>tgts[m].rev);const ct=MOS.map(m=>tgts[m].cost);
   const nd=MOS.map(m=>monthly[m].rev-monthly[m].cost);const nt=MOS.map(m=>tgts[m].rev-tgts[m].cost);
   const maxV=Math.max(...rd,...cd,...rt,...ct,...nd,...nt,100);const W=560,H=190,PL=40,PR=14,PT=14,PB=26;const cW=W-PL-PR,cH=H-PT-PB;
@@ -3057,7 +3057,7 @@ function renderAnalysis(){
 
   // ── 9. Occupancy Rate by Day (+ yearly total) ──
   const boardingDays={};MOS.forEach(m=>boardingDays[m]=new Set());
-  bookings.filter(b=>b.sd&&b.ed&&active.includes(b.status)&&(b.svc||'').toLowerCase().includes('boarding')).forEach(b=>{let d=new Date(normDate(b.sd)+'T12:00:00Z');const end=new Date(normDate(b.ed)+'T12:00:00Z');while(d<=end){const ds=d.toISOString().slice(0,10);if(_occYears.includes(ds.slice(0,4))){const mo=new Date(ds+'T12:00:00Z').toLocaleString('en-GB',{month:'short'});if(boardingDays[mo])boardingDays[mo].add(ds);}d=new Date(d.getTime()+864e5);}});
+  bookings.filter(b=>b.sd&&b.ed&&active.includes(b.status)&&(b.svc||'').toLowerCase().includes('boarding')).forEach(b=>{let d=new Date(normDate(b.sd)+'T12:00:00Z');const end=new Date(normDate(b.ed)+'T12:00:00Z');while(d<=end){const ds=d.toISOString().slice(0,10);if(_occYears.includes(ds.slice(0,4))){const mo=MOS[new Date(ds+'T12:00:00Z').getUTCMonth()];if(boardingDays[mo])boardingDays[mo].add(ds);}d=new Date(d.getTime()+864e5);}});
   const totalOccDays=MOS.reduce((s,m)=>s+boardingDays[m].size,0);
   const yrOccPct=Math.round(totalOccDays/daysInYr*100);
   const yrOccCol=yrOccPct>=80?'var(--gn)':yrOccPct>=50?'var(--or)':'var(--gr3)';
@@ -3069,8 +3069,8 @@ function renderAnalysis(){
     const svcL=(b.svc||'').toLowerCase();const isB=svcL.includes('boarding');const isDC=svcL.includes('daycare')||svcL.includes('day care');
     if(!isB&&!isDC)return;
     const nsd=normDate(b.sd);const ned=normDate(b.ed);if(!nsd||!ned)return;
-    if(isB){let d=new Date(nsd+'T12:00:00Z');const end=new Date(ned+'T12:00:00Z');while(d<=end){const ds=d.toISOString().slice(0,10);if(_occYears.includes(ds.slice(0,4))){const mo=new Date(ds+'T12:00:00Z').toLocaleString('en-GB',{month:'short'});if(placesMo[mo]!==undefined)placesMo[mo]++;}d=new Date(d.getTime()+864e5);}}
-    else{let d=new Date(nsd+'T12:00:00Z');const end=new Date(ned+'T12:00:00Z');while(d<=end){const ds=d.toISOString().slice(0,10);if(_occYears.includes(ds.slice(0,4))){const mo=new Date(ds+'T12:00:00Z').toLocaleString('en-GB',{month:'short'});if(placesMo[mo]!==undefined)placesMo[mo]++;}d=new Date(d.getTime()+864e5);}}
+    if(isB){let d=new Date(nsd+'T12:00:00Z');const end=new Date(ned+'T12:00:00Z');while(d<=end){const ds=d.toISOString().slice(0,10);if(_occYears.includes(ds.slice(0,4))){const mo=MOS[new Date(ds+'T12:00:00Z').getUTCMonth()];if(placesMo[mo]!==undefined)placesMo[mo]++;}d=new Date(d.getTime()+864e5);}}
+    else{let d=new Date(nsd+'T12:00:00Z');const end=new Date(ned+'T12:00:00Z');while(d<=end){const ds=d.toISOString().slice(0,10);if(_occYears.includes(ds.slice(0,4))){const mo=MOS[new Date(ds+'T12:00:00Z').getUTCMonth()];if(placesMo[mo]!==undefined)placesMo[mo]++;}d=new Date(d.getTime()+864e5);}}
   });
   const totalPlacesUsed=MOS.reduce((s,m)=>s+placesMo[m],0);const totalCapYr=4*daysInYr;const yrPlacesPct=Math.round(totalPlacesUsed/totalCapYr*100);
   const yrPlacesCol=yrPlacesPct>=80?'var(--gn)':yrPlacesPct>=50?'var(--or)':'var(--gr3)';
