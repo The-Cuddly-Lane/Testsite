@@ -2029,12 +2029,12 @@ async function saveLoyalty(){
 function loyaltyInfo(cid){
   const c=getLoyalty();if(!cid)return{cfg:c,free:null,dc:null};
   const yr=String(new Date().getFullYear());const settled=['Booked','Prepaid','Fully Paid','Credit','Completed'];
-  let nights=0,days=0,freeUsed=0;
+  let nights=0,days=0,freeUsed=0,dayUsed=0;
   bookings.forEach(b=>{if(b.customerId!==cid)return;if((b.ch||'TCL')==='Rover')return;if(!settled.includes(b.status))return;if(!(b.sd||'').startsWith(yr))return;
-    if(/loyalty free/i.test(b.discNotes||''))freeUsed++;
+    if(/loyalty free day/i.test(b.discNotes||''))dayUsed++;else if(/loyalty free/i.test(b.discNotes||''))freeUsed++;
     if(b.svc==='Boarding')nights+=stayNightsHrs(b.sd,b.st,b.ed,b.et).nights;else if(/day ?care/i.test(b.svc||''))days+=1;});
-  const mk=(on,per,count)=>{if(!on||per<1)return null;const earned=Math.floor(count/per);const avail=Math.max(0,earned-freeUsed);const toGo=per-(count%per);return{count,per,earned,used:freeUsed,avail,toGo};};
-  return{cfg:c,year:yr,free:mk(c.free,c.freeN,nights),dc:mk(c.dc,c.dcN,days)};
+  const mk=(on,per,count,used)=>{if(!on||per<1)return null;const earned=Math.floor(count/per);const avail=Math.max(0,earned-used);const toGo=per-(count%per);return{count,per,earned,used,avail,toGo};};
+  return{cfg:c,year:yr,free:mk(c.free,c.freeN,nights,freeUsed),dc:mk(c.dc,c.dcN,days,dayUsed)};
 }
 function buildLoyalty(dog){
   const el=document.getElementById('profLoyalty');if(!el)return;
@@ -2246,7 +2246,7 @@ async function createBookingsFromQuote(){
       const customerId=cid;const dogName=_nm(cid);
       const rev=line.svc==='taxi'?(_cr.lines.find(l=>l[0].includes('Taxi'))?.[1]||0):revenueMap[cid]||0;
       const prepayAmt=parseFloat((rev*(prepayPct/100)).toFixed(2));
-      const vals=rowFromMap(bkHdrRow,bkFieldMap({customerId,dog:dogName,id,svc:svcLabel,sd,st,ed,et,dropLoc:'',pickLoc:'',rev,tips:0,prepay:prepayAmt,finalPay:0,unit:0,discNotes:'',roverPct:0,roverAmt:0,ch:'TCL',pay:'',status:'Booked',priv:false,month,rating:'',feedback:'',rem:['','','','','']}),TABS.BK.h);
+      const vals=rowFromMap(bkHdrRow,bkFieldMap({customerId,dog:dogName,id,svc:svcLabel,sd,st,ed,et,dropLoc:'',pickLoc:'',rev,tips:0,prepay:prepayAmt,finalPay:0,unit:0,discNotes:(typeof tlQuoteDiscNote==='function'?tlQuoteDiscNote(cid,_svcLines.indexOf(line)):''),roverPct:0,roverAmt:0,ch:'TCL',pay:'',status:'Booked',priv:false,month,rating:'',feedback:'',rem:['','','','','']}),TABS.BK.h);
       try{await appendRow(TABS.BK,vals);const mv=[...vals];mv[1]=dogName;bookings.push(mapBk(mv,bookings.length,mkHdr(bkHdrRow)));created++;}catch(e){alert('Error for '+dogName+' ('+svcLabel+'): '+e.message);}
     }
   }
