@@ -114,3 +114,9 @@ Testsite additions on top:
   - in Check dates when the dog is picked or the dates are checked;
   - at the top of the dog's profile.
   The Bookings list and the Today cards also show a "⛔ Failed trial" tag. If no reason was logged, the warning says so.
+
+## Brand colours with a glass finish (tcl-v111t1)
+- New `brand-glass.css`, loaded after `polish.css`: colours taken from the logo (orange `#FF751F`, cream `#FEF9E2`), warm glow behind the page, dark-brown text.
+- Frosted glass on the header, section chips, bottom tabs and pop-up sheets. Cards are only slightly see-through so tick buttons and warnings stay readable outdoors.
+- Small text and links use a darker orange (`#C24E08`) because the logo orange is too light for small text on white.
+- Logo shown in the header and on the PIN screen. Dark mode uses a warm brown instead of black.

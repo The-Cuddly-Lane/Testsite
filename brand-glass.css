@@ -1,0 +1,57 @@
+/* brand-glass.css — The Cuddly Lane brand colours (logo orange #FF751F, cream #FEF9E2) with a frosted-glass finish.
+   Loaded after polish.css. CSS only. Glass is used where it helps (header, tab bars, sheets);
+   cards are only slightly see-through so tick buttons and warnings stay easy to read outdoors. */
+html:not([data-theme=dark]){
+  --brand:#FF751F;--cream:#FEF9E2;
+  --hnxl:#FEF9E2;
+  --wh:rgba(255,255,255,.72);
+  --gr5:rgba(255,255,255,.66);
+  --gr4:rgba(80,45,15,.14);
+  --gr:#2B1A0D;--gr2:#6E5643;--gr3:#7E6552;
+  --ink:#2B1A0D;--on-ink:#FEF9E2;
+  --or:#C24E08;--orl:#FFD9BF;--orxl:#FFF0E2;
+  --glass:rgba(255,251,238,.62);--edge:rgba(255,255,255,.8);
+  --shadow:0 1px 0 rgba(255,255,255,.9) inset,0 0 0 1px rgba(255,255,255,.6) inset,0 8px 24px rgba(120,55,5,.08);
+  --page-bg:radial-gradient(55% 45% at 8% 4%,rgba(255,117,31,.30),transparent 62%),radial-gradient(45% 40% at 95% 10%,rgba(255,214,102,.42),transparent 62%),radial-gradient(60% 55% at 60% 100%,rgba(255,160,100,.34),transparent 62%),#FEF9E2;
+}
+html[data-theme=dark]{
+  --brand:#FF751F;--cream:#FEF9E2;
+  background:#1A120C!important;
+  --hnxl:#1A120C;
+  --wh:rgba(255,240,220,.07);
+  --gr5:rgba(255,240,220,.09);
+  --gr4:rgba(255,240,220,.14);
+  --gr:#FEF9E2;--gr2:#CDBBA8;--gr3:#A89482;
+  --ink:#FEF9E2;--on-ink:#1A120C;
+  --or:#FF8A3D;--orl:#5A2F12;--orxl:#3A2212;
+  --glass:rgba(30,20,12,.62);--edge:rgba(255,240,220,.14);
+  --shadow:0 0 0 1px rgba(255,240,220,.10) inset,0 1px 0 rgba(255,240,220,.16) inset;
+  --page-bg:radial-gradient(55% 45% at 8% 4%,rgba(255,117,31,.34),transparent 62%),radial-gradient(45% 40% at 95% 10%,rgba(255,170,90,.18),transparent 62%),radial-gradient(60% 55% at 60% 100%,rgba(190,70,15,.28),transparent 62%),#1A120C;
+}
+html,body{background:var(--page-bg)!important;background-attachment:fixed!important;}
+.main{background:transparent!important;}
+
+/* frosted frame: header, section chips, bottom tabs */
+.hdr{background:var(--glass)!important;border-bottom:1px solid var(--edge)!important;-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);}
+.tl-tabs{background:var(--glass)!important;-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);box-shadow:0 -1px 0 var(--edge)!important;}
+#subTabs{background:var(--glass)!important;box-shadow:inset 0 0 0 1px var(--edge);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);}
+
+/* sheets and modals: mostly solid so forms stay readable */
+html:not([data-theme=dark]) .msh,html:not([data-theme=dark]) .tl-sheet{background:rgba(255,251,238,.9)!important;}
+html[data-theme=dark] .msh,html[data-theme=dark] .tl-sheet{background:rgba(34,23,15,.92)!important;}
+.msh,.tl-sheet{-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 var(--edge),0 -10px 40px rgba(60,25,0,.18)!important;}
+.modal{background:rgba(40,20,5,.32)!important;}
+
+/* logo */
+.hdr-logo{display:flex!important;align-items:center;gap:8px;color:var(--gr)!important;}
+.tl-logo{width:28px;height:28px;border-radius:9px;display:block;flex-shrink:0;}
+.pin-logo{display:flex;flex-direction:column;align-items:center;gap:10px;}
+.pin-logo .tl-logo{width:72px;height:72px;border-radius:20px;}
+
+/* brand orange for the big, decorative moments only (small text uses the darker --or) */
+.tl-tabs .tl-tab.on,.tl-tabs .tl-tab[aria-current=page]{color:var(--or)!important;}
+.tl-fab{background:var(--brand)!important;color:#2B1A0D!important;}
+
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .hdr,.tl-tabs,#subTabs{background:var(--hnxl)!important;}
+}
