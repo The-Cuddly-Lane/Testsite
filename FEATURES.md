@@ -146,3 +146,10 @@ Testsite additions on top:
 - Profit by month bars (green above zero, red below) with best and lowest month; cash in by service.
 - The targets table stays below so Save Targets works as before.
 - Bug fix: costs and September bookings were left out of September. Chrome writes the short month as "Sept", which did not match "Sep". Month keys now come from the month number.
+
+## Multi-dog quotes, loyalty in the quote, clearer price (tcl-v117t1)
+- #87: "Same owner — add their other dog" bar on Quote (matched by phone number or owner name); "Dogs on this line" chips to take a dog off one line for different dates; price card grouped per dog with subtotals; "Per dog:" block in the message.
+- #80: "Loyalty this year" box offers each dog's earned free night / free day care day and past-customer %, ticked by default, applied to the total, prepayment and message; the free night/day is written to the new booking's DiscountNotes so it is counted as used. Free nights and free days are now counted separately. Price-lock shows a reminder only (old rates aren't stored).
+- Price: light card with total, prepayment and balance at the top, then per-dog lines and savings; copy buttons tidied (one main button).
+- Boarding / dog-sit pick-up time now defaults to the drop-off time, with a note when a later pick-up adds the extra-hours charge (previously the 18:00 default added a full extra night to every boarding quote).
+- New doc: `docs/ACCEPTANCE_CHECKLIST.md`.
